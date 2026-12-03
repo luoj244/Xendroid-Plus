@@ -12,21 +12,34 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.edit
 
 /**
- * Whether the Xbox 360 Experience is on (Settings → Interface): the library shown as the console's
+ * Whether the Xbox 360 Experience is on (the side bar's switch): the library shown as the console's
  * 2012 dashboard. Off by default; kept with the app's other looks (interface mode, size) in
  * "ui_look", so the choice holds from one session to the next.
  */
 object X360ExperienceStore {
     private const val PREFS = "ui_look"
     private const val KEY = "x360_experience"
+    private const val SOUNDS = "x360_sounds"
+
+    /** The startup sequence plays once per app start, and again each time the experience is turned on. */
+    @Volatile
+    var startupPending: Boolean = true
 
     fun prefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY, false)
-    fun setEnabled(context: Context, enabled: Boolean) = prefs(context).edit { putBoolean(KEY, enabled) }
+    fun setEnabled(context: Context, enabled: Boolean) {
+        if (enabled) startupPending = true
+        prefs(context).edit { putBoolean(KEY, enabled) }
+    }
     fun isKey(key: String?): Boolean = key == KEY
+
+    /** The dashboard's sounds (on by default); they follow the media volume. */
+    fun soundsEnabled(context: Context): Boolean = prefs(context).getBoolean(SOUNDS, true)
+    fun setSoundsEnabled(context: Context, enabled: Boolean) = prefs(context).edit { putBoolean(SOUNDS, enabled) }
+    fun isSoundsKey(key: String?): Boolean = key == SOUNDS
 }
 
-/** The choice, followed as it changes (turned on in Settings, off from the dashboard's own tile). */
+/** The choice, followed as it changes (the side bar's switch, the dashboard's own tile). */
 @Composable
 fun rememberX360Experience(): Boolean {
     val context = LocalContext.current
@@ -40,6 +53,23 @@ fun rememberX360Experience(): Boolean {
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
         enabled = X360ExperienceStore.enabled(context)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    return enabled
+}
+
+/** Whether the dashboard's sounds play, followed as it changes. */
+@Composable
+fun rememberX360Sounds(): Boolean {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(X360ExperienceStore.soundsEnabled(context)) }
+    DisposableEffect(context) {
+        val prefs = X360ExperienceStore.prefs(context)
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || X360ExperienceStore.isSoundsKey(key)) enabled = X360ExperienceStore.soundsEnabled(context)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        enabled = X360ExperienceStore.soundsEnabled(context)
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     return enabled

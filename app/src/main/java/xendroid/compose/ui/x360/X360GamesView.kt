@@ -104,10 +104,15 @@ internal fun X360GamesView(
     val focus = remember { FocusRequester() }
     val repeat = remember { NavRepeat() }
     val swap = LocalSwapConfirm.current
+    val sound = LocalX360Sound.current
 
     fun shiftFilter(d: Int) {
         val i = filters.indexOf(filter).coerceAtLeast(0)
-        onFilter(filters[(i + d).coerceIn(0, filters.lastIndex)])
+        val next = filters[(i + d).coerceIn(0, filters.lastIndex)]
+        if (next != filter) {
+            sound(X360Sound.MOVE)
+            onFilter(next)
+        } else sound(X360Sound.EDGE)
     }
 
     fun move(dir: X360Dir) {
@@ -118,7 +123,10 @@ internal fun X360GamesView(
             when (dir) {
                 prev -> shiftFilter(-1)
                 next -> shiftFilter(1)
-                enter -> if (games.isNotEmpty()) inFilters = false
+                enter -> if (games.isNotEmpty()) {
+                    sound(X360Sound.MOVE)
+                    inFilters = false
+                }
                 else -> Unit
             }
             return
@@ -129,9 +137,16 @@ internal fun X360GamesView(
         }
         val target = X360Grid.lattice(focused, games.size, cross, horizontal = !m.portrait, dir)
         when {
-            target != null -> index = target
+            target != null -> {
+                sound(X360Sound.MOVE)
+                index = target
+            }
             // Past the first column (the first row in portrait) the filters take the selection.
-            (!m.portrait && dir == X360Dir.LEFT) || (m.portrait && dir == X360Dir.UP) -> inFilters = true
+            (!m.portrait && dir == X360Dir.LEFT) || (m.portrait && dir == X360Dir.UP) -> {
+                sound(X360Sound.MOVE)
+                inFilters = true
+            }
+            else -> sound(X360Sound.EDGE)
         }
     }
 
@@ -153,14 +168,14 @@ internal fun X360GamesView(
             if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
                 if (inFilters) {
                     if (games.isNotEmpty()) inFilters = false
-                } else game?.let(onPlay)
+                } else game?.let { sound(X360Sound.LAUNCH); onPlay(it) }
             }
             return true
         }
         return when (padButtonOf(e)) {
             PadButton.LB -> { shiftFilter(-1); true }
             PadButton.RB -> { shiftFilter(1); true }
-            PadButton.X -> { game?.let(onDetails); true }
+            PadButton.X -> { game?.let { sound(X360Sound.OPEN); onDetails(it) }; true }
             PadButton.Y -> { game?.let(onPin); true }
             else -> false
         }
@@ -250,7 +265,13 @@ internal fun X360GamesView(
                     width = if (m.portrait) null else itemW,
                     onTap = {
                         inFilters = false
-                        if (i == focused) onPlay(g) else { index = i }
+                        if (i == focused) {
+                            sound(X360Sound.LAUNCH)
+                            onPlay(g)
+                        } else {
+                            sound(X360Sound.MOVE)
+                            index = i
+                        }
                     },
                     onLongPress = { index = i; onDetails(g) })
             }

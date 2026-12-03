@@ -40,6 +40,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -181,12 +182,17 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     var editing by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val pagePos = remember { Animatable(channel.toFloat()) }
+    val soundsOn = rememberX360Sounds()
+    val sound = rememberX360SoundPlayer(soundsOn)
+    // The startup sequence when the experience opens (once per app start, and when turned on).
+    var booting by remember { mutableStateOf(X360ExperienceStore.startupPending) }
     // The tiles fly in from the right, column after column, whenever the dashboard comes back.
     val entry = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { entry.animateTo(1f, tween(X360_ENTRY_MS, easing = LinearEasing)) }
+    LaunchedEffect(booting) { if (!booting) entry.animateTo(1f, tween(X360_ENTRY_MS, easing = LinearEasing)) }
 
     val goTo: (Int) -> Unit = { target ->
         val t = target.coerceIn(0, X360Channel.entries.lastIndex)
+        if (t != channel) sound(if (t > channel) X360Sound.CHANNEL_NEXT else X360Sound.CHANNEL_PREV)
         channel = t
         scope.launch { pagePos.animateTo(t.toFloat(), tween(X360_CHANNEL_MS, easing = X360Ease)) }
     }
@@ -195,6 +201,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
         details = { links.onOpenGame(it) },
         pin = { g ->
             val was = data.favorite(g)
+            sound(if (was) X360Sound.UNPIN else X360Sound.PIN)
             actions.toggleFavorite(g)
             toast.show(context.getString(if (was) R.string.x360_unpinned else R.string.x360_pinned, g.name))
         },
@@ -211,9 +218,17 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
         },
         retry = { viewModel.refresh() },
         userData = { openUserData(context) },
+        soundsOn = soundsOn,
+        toggleSounds = { X360ExperienceStore.setSoundsEnabled(context, !soundsOn) },
         links = links,
     )
     val pages = x360Pages(data, state, art, gamertag, query, pageActions)
+    // News: the library's games arriving (the first scan finding them, or games added since).
+    var gamesKnown by remember { mutableStateOf(games.size) }
+    LaunchedEffect(games.size, booting) {
+        if (!booting && games.size > gamesKnown) sound(X360Sound.NOTIFY)
+        gamesKnown = games.size
+    }
     val profileName = gamertag ?: stringResource(R.string.x360_player)
     val profileLine = x360ProfileLine(context.resources, data)
     val tabLabels = X360Channel.entries.map { stringResource(it.label) }
@@ -221,67 +236,80 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     ConsoleImmersive()
     // B goes back to home (from another channel, or from the channel names); on home the app's
     // own "press again to leave" stays.
-    BackHandler(enabled = view == null && !editing && (headerFocused || channel != X360Channel.HOME.ordinal)) {
+    BackHandler(enabled = view == null && !editing && !booting && (headerFocused || channel != X360Channel.HOME.ordinal)) {
+        sound(X360Sound.BACK)
         headerFocused = false
         goTo(X360Channel.HOME.ordinal)
     }
 
-    Box(Modifier.fillMaxSize()) {
-        X360Background()
-        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
-            val m = remember(maxWidth, maxHeight) { X360Metrics.of(maxWidth, maxHeight) }
-            AnimatedContent(
-                targetState = view,
-                transitionSpec = {
-                    // Drilling in zooms through the tile; coming back settles the dashboard behind it.
-                    if (targetState != null) {
-                        (fadeIn(tween(240)) + scaleIn(tween(360, easing = X360Ease), initialScale = 1.06f)) togetherWith
-                            (fadeOut(tween(180)) + scaleOut(tween(360, easing = X360Ease), targetScale = 0.94f))
+    CompositionLocalProvider(LocalX360Sound provides sound) {
+        Box(Modifier.fillMaxSize()) {
+            X360Background()
+            BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
+                val m = remember(maxWidth, maxHeight) { X360Metrics.of(maxWidth, maxHeight) }
+                AnimatedContent(
+                    targetState = view,
+                    transitionSpec = {
+                        // Drilling in zooms through the tile; coming back settles the dashboard behind it.
+                        if (targetState != null) {
+                            (fadeIn(tween(240)) + scaleIn(tween(360, easing = X360Ease), initialScale = 1.06f)) togetherWith
+                                (fadeOut(tween(180)) + scaleOut(tween(360, easing = X360Ease), targetScale = 0.94f))
+                        } else {
+                            (fadeIn(tween(240)) + scaleIn(tween(360, easing = X360Ease), initialScale = 0.94f)) togetherWith
+                                (fadeOut(tween(180)) + scaleOut(tween(360, easing = X360Ease), targetScale = 1.06f))
+                        }
+                    },
+                    label = "x360-view",
+                ) { shown ->
+                    if (shown == null) {
+                        X360Channels(
+                            m = m,
+                            pages = pages,
+                            tabLabels = tabLabels,
+                            channel = channel,
+                            headerFocused = headerFocused,
+                            picks = picks,
+                            pagePos = pagePos,
+                            entry = entry,
+                            profileName = profileName,
+                            profileLine = profileLine,
+                            paused = editing || booting,
+                            onChannel = goTo,
+                            onHeaderFocused = { headerFocused = it },
+                            onProfile = links.onOpenProfiles,
+                        )
                     } else {
-                        (fadeIn(tween(240)) + scaleIn(tween(360, easing = X360Ease), initialScale = 0.94f)) togetherWith
-                            (fadeOut(tween(180)) + scaleOut(tween(360, easing = X360Ease), targetScale = 1.06f))
+                        X360GamesView(
+                            m = m,
+                            data = data,
+                            art = art,
+                            filter = LibraryFilter.parse(shown),
+                            query = viewQuery,
+                            profileName = profileName,
+                            profileLine = profileLine,
+                            onFilter = { view = it.key },
+                            onPlay = pageActions.play,
+                            onDetails = pageActions.details,
+                            onPin = pageActions.pin,
+                            onBack = { sound(X360Sound.CLOSE); view = null; viewQuery = "" },
+                        )
                     }
-                },
-                label = "x360-view",
-            ) { shown ->
-                if (shown == null) {
-                    X360Channels(
-                        m = m,
-                        pages = pages,
-                        tabLabels = tabLabels,
-                        channel = channel,
-                        headerFocused = headerFocused,
-                        picks = picks,
-                        pagePos = pagePos,
-                        entry = entry,
-                        profileName = profileName,
-                        profileLine = profileLine,
-                        editing = editing,
-                        onChannel = goTo,
-                        onHeaderFocused = { headerFocused = it },
-                        onProfile = links.onOpenProfiles,
-                    )
-                } else {
-                    X360GamesView(
-                        m = m,
-                        data = data,
-                        art = art,
-                        filter = LibraryFilter.parse(shown),
-                        query = viewQuery,
-                        profileName = profileName,
-                        profileLine = profileLine,
-                        onFilter = { view = it.key },
-                        onPlay = pageActions.play,
-                        onDetails = pageActions.details,
-                        onPin = pageActions.pin,
-                        onBack = { view = null; viewQuery = "" },
-                    )
                 }
             }
-        }
-        if (editing) X360SearchEditor(query, { query = it }, onClose = { editing = false })
-        if (actions.preparing) {
-            CircularProgressIndicator(Modifier.align(Alignment.BottomEnd).padding(28.dp).size(30.dp), color = X360Colors.green, strokeWidth = 3.dp)
+            if (editing) X360SearchEditor(query, { typed ->
+                sound(X360Sound.KEY)
+                query = typed
+            }, onClose = {
+                sound(X360Sound.CLOSE)
+                editing = false
+            })
+            if (actions.preparing) {
+                CircularProgressIndicator(Modifier.align(Alignment.BottomEnd).padding(28.dp).size(30.dp), color = X360Colors.green, strokeWidth = 3.dp)
+            }
+            if (booting) X360Startup(onDone = {
+                X360ExperienceStore.startupPending = false
+                booting = false
+            })
         }
     }
     GameActionDialogs(actions)
@@ -300,7 +328,8 @@ private fun X360Channels(
     entry: Animatable<Float, AnimationVector1D>,
     profileName: String,
     profileLine: String,
-    editing: Boolean,
+    /** The search keyboard or the startup has the keys; the channels take them back after. */
+    paused: Boolean,
     onChannel: (Int) -> Unit,
     onHeaderFocused: (Boolean) -> Unit,
     onProfile: () -> Unit,
@@ -318,6 +347,7 @@ private fun X360Channels(
     }
     val focus = remember { FocusRequester() }
     val repeat = remember { NavRepeat() }
+    val sound = LocalX360Sound.current
 
     fun focusKey(page: X360Page): String? =
         picks[page.channel]?.takeIf { k -> page.tiles.any { it.key == k } } ?: page.tiles.firstOrNull()?.key
@@ -331,10 +361,10 @@ private fun X360Channels(
         val page = current ?: return
         if (headerFocused) {
             when (dir) {
-                X360Dir.LEFT -> if (channel > 0) onChannel(channel - 1)
-                X360Dir.RIGHT -> if (channel < pages.lastIndex) onChannel(channel + 1)
-                X360Dir.DOWN -> onHeaderFocused(false)
-                X360Dir.UP -> Unit
+                X360Dir.LEFT -> if (channel > 0) onChannel(channel - 1) else sound(X360Sound.EDGE)
+                X360Dir.RIGHT -> if (channel < pages.lastIndex) onChannel(channel + 1) else sound(X360Sound.EDGE)
+                X360Dir.DOWN -> { sound(X360Sound.MOVE); onHeaderFocused(false) }
+                X360Dir.UP -> sound(X360Sound.EDGE)
             }
             return
         }
@@ -343,25 +373,30 @@ private fun X360Channels(
         if (from < 0) return
         val next = X360Grid.move(cs, from, dir)
         if (next != null) {
+            sound(X360Sound.MOVE)
             picks[page.channel] = page.tiles[next].key
             return
         }
         when (dir) {
-            X360Dir.UP -> onHeaderFocused(true)
+            X360Dir.UP -> { sound(X360Sound.HEADER); onHeaderFocused(true) }
             X360Dir.LEFT, X360Dir.RIGHT -> {
                 // Past the edge the stick carries on into the next channel, at the same height.
                 val target = channel + if (dir == X360Dir.RIGHT) 1 else -1
-                val nextPage = pages.getOrNull(target) ?: return
+                val nextPage = pages.getOrNull(target)
+                if (nextPage == null) {
+                    sound(X360Sound.EDGE)
+                    return
+                }
                 val c = cs[from]
                 X360Grid.enter(cells(nextPage), dir, 2 * c.row + c.h)?.let { picks[nextPage.channel] = nextPage.tiles[it].key }
                 onChannel(target)
             }
-            X360Dir.DOWN -> Unit
+            X360Dir.DOWN -> sound(X360Sound.EDGE)
         }
     }
 
     fun onKey(e: KeyEvent): Boolean {
-        if (editing) return false
+        if (paused) return false
         val code = e.nativeKeyEvent.keyCode
         val dir = when (code) {
             AndroidKeyEvent.KEYCODE_DPAD_LEFT -> X360Dir.LEFT
@@ -378,14 +413,17 @@ private fun X360Channels(
         // A arrives as DPAD_CENTER (MainActivity turns the pad's confirm button into it).
         if (code == AndroidKeyEvent.KEYCODE_DPAD_CENTER || code == AndroidKeyEvent.KEYCODE_ENTER || code == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER) {
             if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
-                if (headerFocused) onHeaderFocused(false) else currentSpec?.onActivate?.invoke()
+                if (headerFocused) {
+                    sound(X360Sound.MOVE)
+                    onHeaderFocused(false)
+                } else currentSpec?.let { sound(it.sound); it.onActivate() }
             }
             return true
         }
         return when (padButtonOf(e)) {
-            PadButton.LB -> { if (channel > 0) onChannel(channel - 1); true }
-            PadButton.RB -> { if (channel < pages.lastIndex) onChannel(channel + 1); true }
-            PadButton.X -> currentSpec?.onDetails?.let { it(); true } ?: false
+            PadButton.LB -> { if (channel > 0) onChannel(channel - 1) else sound(X360Sound.EDGE); true }
+            PadButton.RB -> { if (channel < pages.lastIndex) onChannel(channel + 1) else sound(X360Sound.EDGE); true }
+            PadButton.X -> currentSpec?.onDetails?.let { sound(X360Sound.OPEN); it(); true } ?: false
             PadButton.Y -> currentSpec?.onPin?.let { it(); true } ?: false
             else -> false
         }
@@ -416,7 +454,10 @@ private fun X360Channels(
         }
         val already = focusKey(page) == spec.key
         picks[page.channel] = spec.key
-        if (!spec.selectFirst || already) spec.onActivate()
+        if (!spec.selectFirst || already) {
+            sound(spec.sound)
+            spec.onActivate()
+        } else sound(X360Sound.MOVE)
     }
 
     Box(
@@ -473,7 +514,7 @@ private fun X360Channels(
             modifier = Modifier.align(Alignment.TopEnd).padding(end = m.canvasX + m.margin, top = m.canvasY + m.profileTop),
         )
     }
-    LaunchedEffect(editing) { if (!editing) runCatching { focus.requestFocus() } }
+    LaunchedEffect(paused) { if (!paused) runCatching { focus.requestFocus() } }
 }
 
 /** The search box opened: the keyboard, and the results already changing behind it. */
@@ -499,14 +540,14 @@ private fun X360SearchEditor(query: String, onQuery: (String) -> Unit, onClose: 
                 value = query,
                 onValueChange = onQuery,
                 singleLine = true,
-                textStyle = style.copy(color = X360Colors.text),
+                textStyle = style.copy(color = X360Colors.ink),
                 cursorBrush = SolidColor(X360Colors.green),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onClose() }, onDone = { onClose() }),
                 modifier = Modifier.weight(1f).focusRequester(focus),
                 decorationBox = { inner ->
                     Box {
-                        if (query.isEmpty()) Text(stringResource(R.string.x360_search_hint), style = style, color = X360Colors.textSoft, maxLines = 1)
+                        if (query.isEmpty()) Text(stringResource(R.string.x360_search_hint), style = style, color = X360Colors.inkSoft, maxLines = 1)
                         inner()
                     }
                 },

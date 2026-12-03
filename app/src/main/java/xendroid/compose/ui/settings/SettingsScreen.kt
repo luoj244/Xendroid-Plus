@@ -178,7 +178,7 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, links: SettingsLin
             lead = stringResource(R.string.xd_set_interface_lead)) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 InputModeOption()
-                X360ExperienceOption()
+                X360SoundsOption()
                 SettingLevelOption(panel.level) { panel.level = it }
                 MenuButtonsOption()
                 SessionAdviceOption()

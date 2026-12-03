@@ -1,6 +1,7 @@
 package xendroid.compose.ui.design
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -54,6 +57,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusRequester
@@ -109,6 +113,12 @@ interface XdNavigator {
     val gamertag: String? get() = null
     /** Switch between touch and controller mode from the Start menu. */
     fun toggleInputMode() {}
+    /** The side bar and the Start menu show the Xbox 360 Experience switch (the nav host has it). */
+    val x360Available: Boolean get() = false
+    /** Whether the Xbox 360 Experience is on; read in composition, it follows the choice as it changes. */
+    val x360: Boolean get() = false
+    /** Turn the Xbox 360 Experience on or off; [open] also goes to the library, where the dashboard shows. */
+    fun setX360(on: Boolean, open: Boolean = on) {}
 }
 
 val LocalXdNavigator = staticCompositionLocalOf<XdNavigator> {
@@ -142,6 +152,7 @@ fun BRail(current: XdArea?, modifier: Modifier = Modifier) {
             )
             for (a in XdArea.entries) if (a != XdArea.SETTINGS) RailItem(a, a == current) { nav.area(a) }
             Spacer(Modifier.weight(1f).heightIn(min = 8.dp))
+            X360RailSwitch()
             RailItem(XdArea.SETTINGS, current == XdArea.SETTINGS) { nav.area(XdArea.SETTINGS) }
         }
         VerticalDivider(thickness = 1.dp, color = c.line)
@@ -149,11 +160,11 @@ fun BRail(current: XdArea?, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun RailItem(area: XdArea, selected: Boolean, onClick: () -> Unit) {
+private fun RailItem(area: XdArea, selected: Boolean, modifier: Modifier = Modifier.width(56.dp), onClick: () -> Unit) {
     val c = Xd.colors
     val shape = RoundedCornerShape(12.dp)
     Column(
-        Modifier.width(56.dp).focusRing(shape).clip(shape)
+        modifier.focusRing(shape).clip(shape)
             .background(if (selected) c.acc.copy(alpha = 0.13f) else Color.Transparent)
             .clickable(role = Role.Tab, onClick = onClick).semantics { this.selected = selected }
             .padding(top = 5.dp, bottom = 4.dp),
@@ -162,6 +173,53 @@ private fun RailItem(area: XdArea, selected: Boolean, onClick: () -> Unit) {
     ) {
         Icon(area.icon, null, Modifier.size(21.dp), tint = if (selected) c.acc else c.fg3)
         Text(stringResource(area.label), style = XdText.railLabel, color = if (selected) c.acc else c.fg3, maxLines = 1)
+    }
+}
+
+/**
+ * Turns the Xbox 360 Experience on (the dashboard opens at once) or off (with Undo): the side bar's
+ * and the Start menu's switch. Null where the nav host has no such switch.
+ */
+@Composable
+private fun rememberX360Switch(): (() -> Unit)? {
+    val nav = LocalXdNavigator.current
+    if (!nav.x360Available) return null
+    val toast = LocalXdToast.current
+    val context = LocalContext.current
+    return {
+        if (nav.x360) {
+            nav.setX360(false)
+            toast.show(context.getString(R.string.x360_switch_off_done), context.getString(R.string.xd_undo)) { nav.setX360(true, open = false) }
+        } else nav.setX360(true)
+    }
+}
+
+/** The side bar's Xbox 360 Experience switch: the tiles icon with a light that is lit while it is on. */
+@Composable
+private fun X360RailSwitch(modifier: Modifier = Modifier.width(56.dp)) {
+    val toggle = rememberX360Switch() ?: return
+    val c = Xd.colors
+    val on = LocalXdNavigator.current.x360
+    val shape = RoundedCornerShape(12.dp)
+    val tint = if (on) c.acc else c.fg3
+    Column(
+        modifier.focusRing(shape).clip(shape)
+            .background(if (on) c.acc.copy(alpha = 0.13f) else Color.Transparent)
+            .toggleable(value = on, role = Role.Switch, onValueChange = { toggle() })
+            .padding(top = 5.dp, bottom = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Box(Modifier.size(21.dp)) {
+            Icon(XdIcons.tiles, null, Modifier.matchParentSize(), tint = tint)
+            // The light: filled while on, an empty ring while off.
+            Box(
+                Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-2).dp).size(7.dp).clip(CircleShape)
+                    .background(if (on) c.acc else c.s1)
+                    .border(1.2.dp, if (on) c.acc else c.fg3, CircleShape)
+            )
+        }
+        Text(stringResource(R.string.x360_switch_label), style = XdText.railLabel, color = tint, maxLines = 1)
     }
 }
 
@@ -175,7 +233,11 @@ fun BBottomBar(current: XdArea?, modifier: Modifier = Modifier) {
         HorizontalDivider(thickness = 1.dp, color = c.line)
         Row(Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically) {
-            for (a in XdArea.entries) if (!a.optional) RailItem(a, a == current) { nav.area(a) }
+            // Each item as wide as on the rail, a little narrower on a narrow phone (six with the switch).
+            val item = Modifier.weight(1f, fill = false).widthIn(max = 56.dp).fillMaxWidth()
+            for (a in XdArea.entries) if (!a.optional && a != XdArea.SETTINGS) RailItem(a, a == current, item) { nav.area(a) }
+            X360RailSwitch(item)
+            RailItem(XdArea.SETTINGS, current == XdArea.SETTINGS, item) { nav.area(XdArea.SETTINGS) }
         }
     }
 }
@@ -801,6 +863,10 @@ fun CGuide(onDismiss: () -> Unit) {
                     GuideItem(icon, stringResource(label), if (i == 0) Modifier.focusRequester(first) else Modifier) { onDismiss(); go() }
                 }
                 Spacer(Modifier.height(12.dp))
+                rememberX360Switch()?.let { toggle ->
+                    val label = if (nav.x360) R.string.x360_switch_turn_off else R.string.x360_switch_turn_on
+                    GuideItem(XdIcons.tiles, stringResource(label)) { onDismiss(); toggle() }
+                }
                 GuideItem(XdIcons.hand, stringResource(R.string.xd_guide_use_touch)) { onDismiss(); nav.toggleInputMode() }
             }
         }

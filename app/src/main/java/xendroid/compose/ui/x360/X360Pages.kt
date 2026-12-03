@@ -27,6 +27,9 @@ internal class X360PageActions(
     val addGames: () -> Unit,
     val retry: () -> Unit,
     val userData: () -> Unit,
+    /** The dashboard's sounds: whether they play, and the switch on the settings channel. */
+    val soundsOn: Boolean,
+    val toggleSounds: () -> Unit,
     val links: X360Links,
 )
 
@@ -64,12 +67,17 @@ internal fun x360Pages(
     fun game(key: String, g: Game, cell: X360Cell, big: Boolean = false, line: String? = gameLine(g)) = X360TileSpec(
         key, cell, X360Look.GameArt(g, art(g), g.name, line, big),
         onActivate = { a.play(g) }, onDetails = { a.details(g) }, onPin = { a.pin(g) }, selectFirst = true,
+        sound = X360Sound.LAUNCH,
     )
 
     fun action(
         key: String, cell: X360Cell, label: String, icon: ImageVector, detail: String? = null,
-        thumbs: List<Any> = emptyList(), go: () -> Unit,
-    ) = X360TileSpec(key, cell, X360Look.Action(label, icon, detail, thumbs), onActivate = go)
+        thumbs: List<Any> = emptyList(), sound: X360Sound = X360Sound.SELECT, go: () -> Unit,
+    ) = X360TileSpec(key, cell, X360Look.Action(label, icon, detail, thumbs), onActivate = go, sound = sound)
+
+    /** A tile that drills into "my games & apps" (or pins, recent, a collection, results). */
+    fun panel(key: String, cell: X360Cell, label: String, icon: ImageVector, detail: String? = null,
+              thumbs: List<Any> = emptyList(), go: () -> Unit) = action(key, cell, label, icon, detail, thumbs, X360Sound.OPEN, go)
 
     /** No game for the big tile yet: still looking, a failed scan, or no folder chosen. */
     fun stateTile(key: String, cell: X360Cell): X360TileSpec = when (state) {
@@ -94,7 +102,8 @@ internal fun x360Pages(
 
     // ---- search: the box, then what matches (or, before typing, the games of home).
     val search = buildList {
-        add(X360TileSpec(SEARCH_BOX, X360Cell(0, 0, 2, 1), X360Look.Search(query, s(R.string.x360_search_hint)), onActivate = { a.search() }))
+        add(X360TileSpec(SEARCH_BOX, X360Cell(0, 0, 2, 1), X360Look.Search(query, s(R.string.x360_search_hint)),
+            onActivate = { a.search() }, sound = X360Sound.OPEN))
         val results = if (query.isBlank()) featured else data.shown(LibraryFilter.All, query)
         if (query.isNotBlank() && results.isEmpty()) {
             add(X360TileSpec("search:none", X360Cell(2, 0, 3, 1), X360Look.Note(s(R.string.x360_no_match)), onActivate = {}))
@@ -102,31 +111,27 @@ internal fun x360Pages(
         val overflow = results.size > SEARCH_SLOTS.size
         val shown = if (overflow) results.take(SEARCH_SLOTS.size - 1) else results
         shown.forEachIndexed { i, g -> add(game("search:$i", g, SEARCH_SLOTS[i])) }
-        if (overflow) add(action("search:all", SEARCH_SLOTS.last(), s(R.string.x360_see_all), XdIcons.grid, detail = count(results.size)) {
+        if (overflow) add(panel("search:all", SEARCH_SLOTS.last(), s(R.string.x360_see_all), XdIcons.grid, detail = count(results.size)) {
             a.openView(LibraryFilter.All, query)
         })
     }
 
-    // ---- home: the game you were playing, pins and recent under it, then more of your games.
+    // ---- home, kept to the 2012 essentials: the game you were playing in the big window, my pins
+    // and recent under it, and beside it where the console ran its promotions, the way into your
+    // games and one of them in the spotlight. Everything else lives on its own channel.
     val home = buildList {
         val hero = featured.getOrNull(0)
         add(if (hero != null) game("home:hero", hero, X360Cell(0, 0, 2, 2), big = true) else stateTile("home:hero", X360Cell(0, 0, 2, 2)))
-        add(action("home:pins", X360Cell(0, 2), pinsLabel, XdIcons.pin, detail = pins.size.takeIf { it > 0 }?.toString(),
+        add(panel("home:pins", X360Cell(0, 2), pinsLabel, XdIcons.pin, detail = pins.size.takeIf { it > 0 }?.toString(),
             thumbs = pins.take(3).map { art(it).model }) { a.openView(LibraryFilter.Favorites, "") })
-        add(action("home:recent", X360Cell(1, 2), recentLabel, XdIcons.clock, thumbs = recent.take(3).map { art(it).model }) {
+        add(panel("home:recent", X360Cell(1, 2), recentLabel, XdIcons.clock, thumbs = recent.take(3).map { art(it).model }) {
             a.openView(LibraryFilter.Recent, "")
         })
-        featured.getOrNull(1)?.let { add(game("home:g1", it, X360Cell(2, 0))) }
-        featured.getOrNull(2)?.let { add(game("home:g2", it, X360Cell(3, 0))) }
-        add(action("home:mine", X360Cell(2, 1, 2, 1), myGames, XdIcons.grid, detail = count(data.games.size)) { a.openView(LibraryFilter.All, "") })
-        add(action("home:folders", X360Cell(2, 2), folders, XdIcons.folder) { a.links.onOpenGameFolders() })
-        add(action("home:search", X360Cell(3, 2), s(R.string.x360_tab_search), XdIcons.search) { a.search() })
-        // The tall tile on the right held the day's spotlight: one of your games, a new one each day.
-        val onHome = featured.take(3).map { it.stableId }.toSet()
-        val pool = byName.filter { it.stableId !in onHome }
+        add(panel("home:mine", X360Cell(2, 0, 2, 1), myGames, XdIcons.grid, detail = count(data.games.size)) { a.openView(LibraryFilter.All, "") })
+        // One of your games in the spotlight, a different one each day.
+        val pool = byName.filter { it.stableId != hero?.stableId }
         val spotlight = pool.getOrNull(((now / DateUtils.DAY_IN_MILLIS) % pool.size.coerceAtLeast(1)).toInt())
-        spotlight?.let { add(game("home:spot", it, X360Cell(4, 0, 1, 2), line = s(R.string.x360_spotlight))) }
-        add(action("home:content", X360Cell(4, 2), content, XdIcons.box) { a.links.onOpenContent() })
+        spotlight?.let { add(game("home:spot", it, X360Cell(2, 1, 2, 1), line = s(R.string.x360_spotlight))) }
     }
 
     // ---- social: who plays (profiles), and the ways to play with others' hardware.
@@ -149,15 +154,15 @@ internal fun x360Pages(
             val line = mostPlayed?.let { res.getString(R.string.x360_most_played, formatPlayTime(data.played(it)?.playedMs ?: 0L)) } ?: gameLine(hero)
             add(game("games:hero", hero, X360Cell(0, 0, 2, 2), big = true, line = line))
         } else add(stateTile("games:hero", X360Cell(0, 0, 2, 2)))
-        add(action("games:search", X360Cell(0, 2, 2, 1), s(R.string.x360_search_games), XdIcons.search) { a.search() })
-        add(action("games:mine", X360Cell(2, 0), myGames, XdIcons.grid, detail = count(data.games.size)) { a.openView(LibraryFilter.All, "") })
-        add(action("games:pins", X360Cell(3, 0), pinsLabel, XdIcons.pin, detail = pins.size.takeIf { it > 0 }?.toString()) {
+        add(action("games:search", X360Cell(0, 2, 2, 1), s(R.string.x360_search_games), XdIcons.search, sound = X360Sound.OPEN) { a.search() })
+        add(panel("games:mine", X360Cell(2, 0), myGames, XdIcons.grid, detail = count(data.games.size)) { a.openView(LibraryFilter.All, "") })
+        add(panel("games:pins", X360Cell(3, 0), pinsLabel, XdIcons.pin, detail = pins.size.takeIf { it > 0 }?.toString()) {
             a.openView(LibraryFilter.Favorites, "")
         })
-        add(action("games:recent", X360Cell(2, 1), recentLabel, XdIcons.clock) { a.openView(LibraryFilter.Recent, "") })
+        add(panel("games:recent", X360Cell(2, 1), recentLabel, XdIcons.clock) { a.openView(LibraryFilter.Recent, "") })
         val collection = data.collections.firstOrNull()
         if (collection != null) {
-            add(action("games:collection", X360Cell(3, 1), collection.name, XdIcons.layers, detail = count(collection.members.size)) {
+            add(panel("games:collection", X360Cell(3, 1), collection.name, XdIcons.layers, detail = count(collection.members.size)) {
                 a.openView(LibraryFilter.Collection(collection.name), "")
             })
         } else add(action("games:folders", X360Cell(3, 1), folders, XdIcons.folder) { a.links.onOpenGameFolders() })
@@ -196,10 +201,13 @@ internal fun x360Pages(
         action("settings:data", X360Cell(1, 1), s(R.string.x360_data), XdIcons.save) { a.links.onOpenSettingsSection(SettingsSectionIds.DATA) },
         action("settings:folders", X360Cell(2, 1), folders, XdIcons.folder) { a.links.onOpenGameFolders() },
         action("settings:drivers", X360Cell(3, 1), drivers, XdIcons.chip) { a.links.onOpenDrivers() },
-        action("settings:standard", X360Cell(0, 2, 2, 1), s(R.string.x360_standard), XdIcons.exit, detail = s(R.string.x360_standard_sub)) {
+        action("settings:standard", X360Cell(0, 2, 2, 1), s(R.string.x360_standard), XdIcons.exit, detail = s(R.string.x360_standard_sub),
+            sound = X360Sound.CLOSE) {
             a.links.onExitExperience()
         },
         action("settings:about", X360Cell(2, 2), about, XdIcons.info) { a.links.onOpenAbout() },
+        action("settings:sounds", X360Cell(3, 2), s(if (a.soundsOn) R.string.x360_sounds_on else R.string.x360_sounds_off),
+            if (a.soundsOn) XdIcons.speaker else XdIcons.mute, sound = X360Sound.TOGGLE) { a.toggleSounds() },
     )
 
     return listOf(

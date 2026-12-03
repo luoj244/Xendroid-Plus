@@ -119,6 +119,8 @@ object XdIcons {
     val battery get() = icon("battery", """<rect x="3.5" y="7.5" width="15" height="9" rx="2"/><path d="M21 10.5v3"/><path d="M6.5 10.5v3M9.5 10.5v3M12.5 10.5v3"/>""")
     val thermo get() = icon("thermo", """<path d="M10 4.5a2 2 0 0 1 4 0v9.3a4 4 0 1 1-4 0z"/><path d="M12 9v6.5"/>""")
     val tv get() = icon("tv", """<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 20.5h8"/><path d="M9 2.5l3 2.5 3-2.5"/>""")
+    /** A dashboard of tiles: one big, two small, one wide (the Xbox 360 Experience switch). */
+    val tiles get() = icon("tiles", """<rect x="3" y="4" width="10.5" height="10" rx="1.4"/><rect x="15.5" y="4" width="5.5" height="4" rx="1"/><rect x="15.5" y="10" width="5.5" height="4" rx="1"/><rect x="3" y="16" width="18" height="4" rx="1"/>""")
     val eye get() = icon("eye", """<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>""")
     val eyeOff get() = icon("eyeOff", """<path d="M4 4l16 16"/><path d="M9.9 5.8A9.7 9.7 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.9 3.7M6.4 7.3A17 17 0 0 0 2.5 12S6 18.5 12 18.5a9.5 9.5 0 0 0 4.3-1"/>""")
     val move get() = icon("move", """<path d="M12 3v18M3 12h18"/><path d="M9 5.5L12 3l3 2.5M9 18.5L12 21l3-2.5M5.5 9L3 12l2.5 3M18.5 9L21 12l-2.5 3"/>""")

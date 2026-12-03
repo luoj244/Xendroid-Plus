@@ -16,22 +16,27 @@ import androidx.compose.ui.unit.dp
 import xendroid.compose.R
 
 /**
- * The 2012 dashboard's default theme: a pale grey gradient lit from the upper left, flat green
- * tiles with white lowercase labels, channel names in charcoal (the current one) and grey.
+ * The dashboard on a dark theme: a charcoal gradient that falls to near black, a faint light from
+ * the upper left, flat green tiles with white lowercase labels, the current channel's name in
+ * white and the others in grey.
  */
 internal object X360Colors {
-    val bgTop = Color(0xFFF3F4F3)
-    val bgBottom = Color(0xFFCBCECC)
+    val bgTop = Color(0xFF3A3E3C)
+    val bgMid = Color(0xFF1E2120)
+    val bgBottom = Color(0xFF0B0C0C)
     val green = Color(0xFF4C9A2A)
     val greenDeep = Color(0xFF3A7D1F)
-    val channel = Color(0xFF2C2E2D)
-    val channelIdle = Color(0xFFA2A5A3)
-    val text = Color(0xFF2C2E2D)
-    val textSoft = Color(0xFF6C706E)
+    val channel = Color(0xFFFFFFFF)
+    val channelIdle = Color(0xFF7D8280)
+    val text = Color(0xFFF1F3F2)
+    val textSoft = Color(0xFFA3A8A6)
+    /** Type on the white search box. */
+    val ink = Color(0xFF2C2E2D)
+    val inkSoft = Color(0xFF6C706E)
     val frame = Color(0xFFFFFFFF)
-    /** Placeholders and empty states: a sheet of frosted white over the background. */
-    val panel = Color(0x80FFFFFF)
-    val gameBase = Color(0xFF3B403D)
+    /** Placeholders and empty states: a sheet of frosted glass over the background. */
+    val panel = Color(0x24FFFFFF)
+    val gameBase = Color(0xFF262A28)
 }
 
 /**

@@ -68,22 +68,22 @@ import xendroid.compose.ui.library.CoverArt
 
 // ---------------------------------------------------------------- background
 
-/** The default theme's backdrop: pale grey, lighter at the top, a soft light from the upper left. */
+/** The dark backdrop: charcoal at the top falling to near black, a faint light from the upper left. */
 @Composable
 internal fun X360Background(modifier: Modifier = Modifier) {
     Box(
         modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(X360Colors.bgTop, X360Colors.bgBottom)))
+            .background(Brush.verticalGradient(0f to X360Colors.bgTop, 0.55f to X360Colors.bgMid, 1f to X360Colors.bgBottom))
             .drawBehind {
                 drawRect(
                     Brush.radialGradient(
-                        listOf(Color.White.copy(alpha = 0.9f), Color.White.copy(alpha = 0f)),
+                        listOf(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0f)),
                         center = Offset(size.width * 0.16f, size.height * 0.02f),
                         radius = size.maxDimension * 0.7f,
                     ),
                 )
-                drawRect(Brush.verticalGradient(0.72f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.07f)))
+                drawRect(Brush.verticalGradient(0.7f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.35f)))
             },
     )
 }
@@ -280,7 +280,7 @@ private fun GameBody(look: X360Look.GameArt, m: X360Metrics) {
 private fun AvatarBody(look: X360Look.Avatar, m: X360Metrics) {
     val pad = m.pad
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0f), Color.White.copy(alpha = 0.4f)))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0f), Color.White.copy(alpha = 0.08f)))))
         X360Figure(
             Modifier.align(Alignment.TopCenter).padding(top = pad).fillMaxHeight(0.72f)
                 .aspectRatio(0.5f, matchHeightConstraintsFirst = true),
@@ -329,7 +329,7 @@ private fun SearchBody(look: X360Look.Search, m: X360Metrics, width: Dp, height:
             Text(
                 look.query.ifBlank { look.hint },
                 style = x360Style(m.labelSize * 1.35f, FontWeight.Light),
-                color = if (look.query.isBlank()) X360Colors.textSoft else X360Colors.text,
+                color = if (look.query.isBlank()) X360Colors.inkSoft else X360Colors.ink,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }

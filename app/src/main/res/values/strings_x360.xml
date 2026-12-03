@@ -2,9 +2,14 @@
 <resources>
     <!-- The Xbox 360 Experience (ui/x360): an optional dashboard after the console's 2012 Metro dashboard.
          Channel and tile names are lowercase, as the console wrote them. pt-BR in values-pt-rBR. -->
-    <string name="x360_option_title">Xbox 360 Experience</string>
-    <string name="x360_option_sub">The library becomes a recreation of the 2012 console dashboard: channels across the top, tiles, the bumpers and the stick. Game sheets, Settings and every other screen stay as they are.</string>
-    <string name="x360_option_on">The dashboard opens when you go back to the library.</string>
+    <string name="x360_switch_label">Xbox 360</string>
+    <string name="x360_switch_turn_on">Turn on Xbox 360 Experience</string>
+    <string name="x360_switch_turn_off">Turn off Xbox 360 Experience</string>
+    <string name="x360_switch_off_done">Xbox 360 Experience off</string>
+    <string name="x360_sounds_title">Xbox 360 Experience sounds</string>
+    <string name="x360_sounds_sub">Soft sounds as you move, change channels, open and go back, and a chord when the dashboard starts. They follow the media volume.</string>
+    <string name="x360_sounds_on">sounds on</string>
+    <string name="x360_sounds_off">sounds off</string>
     <string name="x360_tab_search">search</string>
     <string name="x360_tab_home">home</string>
     <string name="x360_tab_social">social</string>

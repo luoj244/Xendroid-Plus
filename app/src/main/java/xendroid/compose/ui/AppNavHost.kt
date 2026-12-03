@@ -3,6 +3,7 @@ package xendroid.compose.ui
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -110,6 +111,8 @@ fun AppNavHost(container: AppContainer) {
     var gamertag by remember { mutableStateOf<String?>(null) }
     // About asks for the setup assistant again: the library opens it once.
     var assistantRequested by remember { mutableStateOf(false) }
+    // The Xbox 360 Experience switch (the side bar, the Start menu) follows the choice as it changes.
+    val x360On = rememberUpdatedState(xendroid.compose.ui.x360.rememberX360Experience())
     val navigator = remember(nav, mode) {
         object : XdNavigator {
             /** A top-level area: one entry above the library, never a stack of them. */
@@ -143,6 +146,13 @@ fun AppNavHost(container: AppContainer) {
             override val gamertag: String? get() = gamertag
             override fun toggleInputMode() = InputModeStore.write(context,
                 if (mode == InputMode.CONTROLLER) InputModePref.TOUCH else InputModePref.CONTROLLER)
+            override val x360Available: Boolean get() = true
+            override val x360: Boolean get() = x360On.value
+            override fun setX360(on: Boolean, open: Boolean) {
+                xendroid.compose.ui.x360.X360ExperienceStore.setEnabled(context, on)
+                // The dashboard stands in for the library: back there, it starts at once.
+                if (open) { collectionsArea = false; nav.popBackStack(Routes.LIBRARY, inclusive = false) }
+            }
         }
     }
     ProvideXdNavigation(navigator, remember { xendroid.compose.gamepad.MenuButtonPrefs.swapConfirm(context) }) {
@@ -169,7 +179,7 @@ fun AppNavHost(container: AppContainer) {
             LaunchedEffect(profile) { gamertag = profile }
             // The first-run assistant creates the first profile through it.
             val profiles: ProfileManagerViewModel = viewModel(factory = container.profileManagerViewModelFactory())
-            // The Xbox 360 Experience (Settings → Interface) stands in for the library once the setup
+            // The Xbox 360 Experience (the side bar's switch) stands in for the library once the setup
             // assistant has run; the assistant itself (first run, or asked again from About) stays the
             // library's, and the dashboard comes back when it closes.
             val x360 = xendroid.compose.ui.x360.rememberX360Experience()

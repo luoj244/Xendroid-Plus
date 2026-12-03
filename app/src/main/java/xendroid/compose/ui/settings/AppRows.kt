@@ -23,7 +23,6 @@ import xendroid.compose.settings.SettingLevel
 import xendroid.compose.settings.SettingLevelStore
 import xendroid.compose.ui.design.InputModePref
 import xendroid.compose.ui.design.InputModeStore
-import xendroid.compose.ui.design.LocalXdToast
 import xendroid.compose.ui.design.XdSegmented
 import xendroid.compose.ui.design.XdSelect
 import xendroid.compose.ui.design.XdSheetOption
@@ -59,18 +58,16 @@ fun InputModeOption() {
     }
 }
 
-/** The Xbox 360 Experience: the library shown as the console's 2012 dashboard; off by default, kept between sessions. */
+/** The Xbox 360 Experience's sounds (moving, channels, opening, going back, the startup chord); the experience itself is turned on from the side bar. */
 @Composable
-fun X360ExperienceOption() {
+fun X360SoundsOption() {
     val context = LocalContext.current
-    val toast = LocalXdToast.current
-    var on by remember { mutableStateOf(X360ExperienceStore.enabled(context)) }
-    val title = stringResource(R.string.x360_option_title)
-    XdSheetOption(title, subtitle = stringResource(R.string.x360_option_sub)) {
+    var on by remember { mutableStateOf(X360ExperienceStore.soundsEnabled(context)) }
+    val title = stringResource(R.string.x360_sounds_title)
+    XdSheetOption(title, subtitle = stringResource(R.string.x360_sounds_sub)) {
         XdSwitch(on, { enabled ->
             on = enabled
-            X360ExperienceStore.setEnabled(context, enabled)
-            if (enabled) toast.show(context.getString(R.string.x360_option_on))
+            X360ExperienceStore.setSoundsEnabled(context, enabled)
         }, contentDescription = title)
     }
 }

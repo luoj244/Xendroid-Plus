@@ -34,7 +34,7 @@ and performance and accuracy work measured frame by frame on real hardware.
 ### A new interface
 - **Library** with search by name or Title ID, favorites, sorting, play time and
   *Recently played*, fully usable with a controller.
-- **Xbox 360 Experience** (optional, Settings → Interface): the library as the 2012
+- **Xbox 360 Experience** (optional, the *Xbox 360* switch on the side bar): the library as the 2012
   console dashboard, with channels, tiles and controller navigation
   ([docs/x360-experience.md](docs/x360-experience.md)).
 - **In-game menu** with graphics, HUD, controls and session pages, opened from the

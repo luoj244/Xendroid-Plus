@@ -2,9 +2,14 @@
 <resources>
     <!-- Experiência Xbox 360 (ui/x360): painel opcional inspirado no painel Metro de 2012 do console.
          Nomes de canais e blocos em minúsculas, como no console. -->
-    <string name="x360_option_title">Experiência Xbox 360</string>
-    <string name="x360_option_sub">A biblioteca vira uma recriação do painel do console de 2012: canais no topo, blocos, LB/RB e o analógico. Fichas dos jogos, Configurações e as outras telas continuam como estão.</string>
-    <string name="x360_option_on">O painel abre quando você voltar à biblioteca.</string>
+    <string name="x360_switch_label">Xbox 360</string>
+    <string name="x360_switch_turn_on">Ligar a Experiência Xbox 360</string>
+    <string name="x360_switch_turn_off">Desligar a Experiência Xbox 360</string>
+    <string name="x360_switch_off_done">Experiência Xbox 360 desligada</string>
+    <string name="x360_sounds_title">Sons da Experiência Xbox 360</string>
+    <string name="x360_sounds_sub">Sons suaves ao mover, trocar de canal, abrir e voltar, e um acorde quando o painel começa. Seguem o volume de mídia.</string>
+    <string name="x360_sounds_on">sons ligados</string>
+    <string name="x360_sounds_off">sons desligados</string>
     <string name="x360_tab_search">pesquisa</string>
     <string name="x360_tab_home">início</string>
     <string name="x360_tab_social">social</string>
