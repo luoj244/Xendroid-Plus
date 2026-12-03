@@ -70,6 +70,7 @@ import xendroid.compose.ui.design.XdSingleScreen
 import xendroid.compose.ui.design.XdText
 import xendroid.compose.ui.design.XdTwoColumns
 import xendroid.compose.ui.settings.ExportLogsButton
+import xendroid.compose.ui.design.xdRound
 
 /** Names and covers of games, from the library. */
 class DiagnosticsLinks(
@@ -241,7 +242,7 @@ private fun SessionRow(
     }
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().then(if (c.controller) Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(12.dp)).background(c.s1) else Modifier)
+            Modifier.fillMaxWidth().then(if (c.controller) Modifier.padding(bottom = 6.dp).clip(xdRound(12.dp)).background(c.s1) else Modifier)
                 .padding(horizontal = if (c.controller) 12.dp else 2.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -263,7 +264,7 @@ private fun SessionRow(
 @Composable
 private fun Cover(art: Any?, fallback: ImageVector) {
     val c = Xd.colors
-    val shape = RoundedCornerShape(6.dp)
+    val shape = xdRound(6.dp)
     if (art != null) AsyncImage(art, null, Modifier.width(30.dp).aspectRatio(0.75f).clip(shape), contentScale = ContentScale.Crop)
     else Box(Modifier.width(30.dp).aspectRatio(0.75f).clip(shape).background(c.s2), contentAlignment = Alignment.Center) {
         Icon(fallback, null, Modifier.size(15.dp), tint = c.fg3)
@@ -319,7 +320,7 @@ private fun RunNumbers(run: SessionRun) {
         Text(stringResource(R.string.xd_dg_crash).uppercase(), style = XdText.cardHead, color = c.fg3)
         val lines = listOfNotNull(crash.signal, crash.cause, crash.abortMessage, crash.thread) + crash.frames.take(4)
         Text(lines.joinToString("\n"), style = XdText.mono.copy(fontSize = 11.5.sp, lineHeight = 17.sp), color = Color(0xFFD7E2DB),
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF0A0E0C)).padding(horizontal = 14.dp, vertical = 12.dp))
+            modifier = Modifier.fillMaxWidth().clip(xdRound(12.dp)).background(Color(0xFF0A0E0C)).padding(horizontal = 14.dp, vertical = 12.dp))
     }
 }
 
@@ -339,7 +340,7 @@ private fun Privacy() {
 @Composable
 private fun PrivacyCard(title: String, icon: ImageVector, items: List<Int>) {
     val c = Xd.colors
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.s2).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().clip(xdRound(12.dp)).background(c.s2).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(icon, null, Modifier.size(14.dp), tint = c.fg3)
             Text(title.uppercase(), style = XdText.cardHead, color = c.fg3)

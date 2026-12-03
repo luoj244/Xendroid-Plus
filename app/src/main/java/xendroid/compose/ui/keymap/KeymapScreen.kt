@@ -74,6 +74,7 @@ import xendroid.compose.ui.design.XdSheet
 import xendroid.compose.ui.design.XdSingleScreen
 import xendroid.compose.ui.design.XdText
 import xendroid.compose.ui.design.focusRing
+import xendroid.compose.ui.design.xdRound
 
 private val Warn = Color(0xFFE9A23B)
 
@@ -234,7 +235,7 @@ private fun Legend() {
 @Composable
 private fun KeyRow(row: KeymapRow, look: ButtonState, key: String, onPick: () -> Unit, onClear: () -> Unit, onFocus: () -> Unit) {
     val c = Xd.colors
-    val shape = RoundedCornerShape(12.dp)
+    val shape = xdRound(12.dp)
     val tint = when (look) {
         ButtonState.CHANGED -> c.acc
         ButtonState.SHARED -> Warn

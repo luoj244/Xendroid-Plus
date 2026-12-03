@@ -55,7 +55,7 @@ fun XdCard(
     val c = Xd.colors
     Column(
         modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(xdRound(16.dp))
             .background(c.s1)
             .padding(horizontal = if (tight) 12.dp else 16.dp, vertical = if (tight) 10.dp else 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -127,7 +127,7 @@ fun XdListRow(
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val c = Xd.colors
-    val shape = RoundedCornerShape(12.dp)
+    val shape = xdRound(12.dp)
     Column(modifier) {
         Row(
             Modifier
@@ -165,7 +165,7 @@ fun XdListRow(
 @Composable
 fun XdLeadIcon(icon: ImageVector, tint: Color? = null, size: Dp = 34.dp) {
     val c = Xd.colors
-    Box(Modifier.size(size).clip(RoundedCornerShape(10.dp)).background(c.s2), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(xdRound(10.dp)).background(c.s2), contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(size * 0.55f), tint = tint ?: c.fg2)
     }
 }
@@ -210,7 +210,7 @@ fun XdBadge(text: String, modifier: Modifier = Modifier, tone: BadgeTone = Badge
         BadgeTone.NEW -> c.exposed.copy(alpha = 0.17f) to c.exposed
     }
     Row(
-        modifier.clip(RoundedCornerShape(if (tone == BadgeTone.NEW) 5.dp else 7.dp)).background(bg)
+        modifier.clip(xdRound(if (tone == BadgeTone.NEW) 5.dp else 7.dp)).background(bg)
             .padding(horizontal = if (tone == BadgeTone.NEW) 6.dp else 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -266,7 +266,7 @@ fun XdEmpty(text: String, modifier: Modifier = Modifier, action: (@Composable ()
 @Composable
 fun XdKpi(value: String, unit: String, caption: String, modifier: Modifier = Modifier) {
     val c = Xd.colors
-    Column(modifier.clip(RoundedCornerShape(12.dp)).background(c.s2).padding(horizontal = 12.dp, vertical = 10.dp)) {
+    Column(modifier.clip(xdRound(12.dp)).background(c.s2).padding(horizontal = 12.dp, vertical = 10.dp)) {
         Text(buildAnnotatedString {
             append(value)
             withStyle(SpanStyle(fontSize = 13.sp, color = c.fg2, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)) { append(" $unit") }
@@ -283,7 +283,7 @@ fun XdIdRow(ids: List<String>, modifier: Modifier = Modifier) {
     SelectionContainer(modifier) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (id in ids) Text(id, style = XdText.mono, color = c.fg2,
-                modifier = Modifier.clip(RoundedCornerShape(7.dp)).background(Color.White.copy(alpha = 0.07f)).padding(horizontal = 8.dp, vertical = 6.dp))
+                modifier = Modifier.clip(xdRound(7.dp)).background(Color.White.copy(alpha = 0.07f)).padding(horizontal = 8.dp, vertical = 6.dp))
         }
     }
 }
@@ -315,7 +315,7 @@ fun XdToml(text: String, modifier: Modifier = Modifier) {
     }
     SelectionContainer(modifier) {
         Text(styled, style = XdText.mono.copy(fontSize = 12.5.sp, lineHeight = 20.sp), color = Color(0xFFD7E2DB),
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF0A0E0C))
+            modifier = Modifier.fillMaxWidth().clip(xdRound(12.dp)).background(Color(0xFF0A0E0C))
                 .padding(horizontal = 16.dp, vertical = 14.dp))
     }
 }

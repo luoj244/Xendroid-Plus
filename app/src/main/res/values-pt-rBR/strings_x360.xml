@@ -46,6 +46,8 @@
     <string name="x360_compare">comparar sessões</string>
     <string name="x360_user_data">dados do usuário</string>
     <string name="x360_app_updates">atualizações do app</string>
+    <string name="x360_time_played">tempo jogado</string>
+    <string name="x360_turn_off">desligar</string>
     <string name="x360_about">sobre</string>
     <string name="x360_system">sistema</string>
     <string name="x360_system_sub">configurações de emulação para todos os jogos</string>

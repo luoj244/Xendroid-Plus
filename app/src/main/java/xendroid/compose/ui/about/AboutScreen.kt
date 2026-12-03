@@ -53,6 +53,7 @@ import xendroid.compose.ui.design.XdSheet
 import xendroid.compose.ui.design.XdSingleScreen
 import xendroid.compose.ui.design.XdText
 import xendroid.compose.ui.design.XdTwoColumns
+import xendroid.compose.ui.design.xdRound
 
 /**
  * Lote 6: the version and build; this phone as a table to copy whole into a problem report;
@@ -197,7 +198,7 @@ private fun ReportList(title: String, items: List<String>) {
     Text(title, style = XdText.label, color = c.fg, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (item in items) Text(item, style = XdText.mono.copy(fontSize = 11.sp), color = c.fg2,
-            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(c.s1).padding(horizontal = 7.dp, vertical = 3.dp))
+            modifier = Modifier.clip(xdRound(6.dp)).background(c.s1).padding(horizontal = 7.dp, vertical = 3.dp))
     }
 }
 

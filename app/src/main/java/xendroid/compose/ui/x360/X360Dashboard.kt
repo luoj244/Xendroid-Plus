@@ -220,6 +220,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
         userData = { openUserData(context) },
         soundsOn = soundsOn,
         toggleSounds = { X360ExperienceStore.setSoundsEnabled(context, !soundsOn) },
+        turnOff = { context.findActivity()?.finish() },
         links = links,
     )
     val pages = x360Pages(data, state, art, gamertag, query, pageActions)

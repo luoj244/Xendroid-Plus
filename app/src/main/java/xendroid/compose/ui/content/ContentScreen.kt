@@ -70,6 +70,7 @@ import xendroid.compose.ui.design.XdSheet
 import xendroid.compose.ui.design.XdText
 import xendroid.compose.ui.design.XdTwoColumns
 import xendroid.compose.ui.library.FolderBrowserScreen
+import xendroid.compose.ui.design.xdRound
 
 object ContentSections {
     const val INSTALLED = "installed"
@@ -501,7 +502,7 @@ private fun ItemRow(
 @Composable
 private fun Cover(art: Any?, width: Dp) {
     val c = Xd.colors
-    val shape = RoundedCornerShape(7.dp)
+    val shape = xdRound(7.dp)
     if (art != null) AsyncImage(art, null, Modifier.width(width).aspectRatio(0.75f).clip(shape), contentScale = ContentScale.Crop)
     else Box(Modifier.width(width).aspectRatio(0.75f).clip(shape).background(c.s2), contentAlignment = Alignment.Center) {
         Icon(XdIcons.disc, null, Modifier.size(width * 0.45f), tint = c.fg3)

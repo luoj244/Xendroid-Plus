@@ -30,6 +30,8 @@ object X360ExperienceStore {
     fun setEnabled(context: Context, enabled: Boolean) {
         if (enabled) startupPending = true
         prefs(context).edit { putBoolean(KEY, enabled) }
+        // Every screen takes the 2012 look with it (colours, words, corners, frames).
+        xendroid.compose.ui.design.XdSkin.x360 = enabled
     }
     fun isKey(key: String?): Boolean = key == KEY
 

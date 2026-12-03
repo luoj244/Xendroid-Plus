@@ -94,6 +94,7 @@ import xendroid.compose.ui.rumbleLabel
 import xendroid.compose.ui.settings.GlobalSettingsEditing
 import xendroid.compose.ui.settings.stepped
 import xendroid.compose.ui.settings.valueLabel
+import xendroid.compose.ui.design.xdRound
 
 /** How long B must be held to leave with a controller only. */
 private const val HOLD_TO_LEAVE_MS = 1000L
@@ -335,14 +336,14 @@ private fun DeviceCard(
                     Trigger("LT", device.axes.lt)
                     Trigger("RT", device.axes.rt)
                     if (editing != null && left != null && right != null) {
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.s2).padding(horizontal = 12.dp, vertical = 10.dp),
+                        Column(Modifier.fillMaxWidth().clip(xdRound(12.dp)).background(c.s2).padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(stringResource(R.string.xd_ct_dz_core), style = XdText.labelSm, color = c.fg)
                             DeadZoneRow(stringResource(R.string.xd_ct_left), left, editing)
                             DeadZoneRow(stringResource(R.string.xd_ct_right), right, editing)
                         }
                     }
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.s2).padding(horizontal = 12.dp, vertical = 10.dp),
+                    Column(Modifier.fillMaxWidth().clip(xdRound(12.dp)).background(c.s2).padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.xd_ct_outer_dz), style = XdText.labelSm, color = c.fg)
                         OuterDeadZoneRow(stringResource(R.string.xd_ct_left), options.leftStickOuterDeadzone) {

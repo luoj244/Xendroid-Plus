@@ -119,6 +119,7 @@ object XdIcons {
     val battery get() = icon("battery", """<rect x="3.5" y="7.5" width="15" height="9" rx="2"/><path d="M21 10.5v3"/><path d="M6.5 10.5v3M9.5 10.5v3M12.5 10.5v3"/>""")
     val thermo get() = icon("thermo", """<path d="M10 4.5a2 2 0 0 1 4 0v9.3a4 4 0 1 1-4 0z"/><path d="M12 9v6.5"/>""")
     val tv get() = icon("tv", """<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 20.5h8"/><path d="M9 2.5l3 2.5 3-2.5"/>""")
+    val power get() = icon("power", """<path d="M12 3.5v8"/><path d="M7.3 6.4a7.2 7.2 0 1 0 9.4 0"/>""")
     /** A dashboard of tiles: one big, two small, one wide (the Xbox 360 Experience switch). */
     val tiles get() = icon("tiles", """<rect x="3" y="4" width="10.5" height="10" rx="1.4"/><rect x="15.5" y="4" width="5.5" height="4" rx="1"/><rect x="15.5" y="10" width="5.5" height="4" rx="1"/><rect x="3" y="16" width="18" height="4" rx="1"/>""")
     val eye get() = icon("eye", """<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>""")

@@ -41,6 +41,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
@@ -98,23 +101,32 @@ fun XdSheet(
         ) {
             val landscape = maxWidth > maxHeight
             val maxW = if (wide) 660.dp else 560.dp
-            val shape = if (landscape) RoundedCornerShape(20.dp) else RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+            val shape = if (landscape) xdRound(20.dp) else xdRoundCorners(topStart = 22.dp, topEnd = 22.dp)
+            // The Xbox 360 Experience: a band across the whole screen, as the 2012 dashboard's
+            // messages were, the sheet's content in the middle of it.
+            val metro = XdSkin.x360
+            val sheetColor = c.solid(c.sheet)
             Column(
                 modifier
-                    .align(if (landscape) Alignment.Center else Alignment.BottomCenter)
-                    .then(if (landscape) Modifier.padding(horizontal = 24.dp) else Modifier)
+                    .align(if (landscape || metro) Alignment.Center else Alignment.BottomCenter)
+                    .then(if (landscape && !metro) Modifier.padding(horizontal = 24.dp) else Modifier)
                     .widthIn(max = maxW)
                     .fillMaxWidth()
-                    .heightIn(max = maxHeight * if (landscape) 0.92f else 0.9f)
+                    .heightIn(max = maxHeight * if (landscape || metro) 0.92f else 0.9f)
+                    .then(if (metro) Modifier.drawBehind {
+                        // The band runs past the sheet to both edges of the screen.
+                        val reach = 4000f
+                        drawRect(sheetColor, topLeft = Offset(-reach, 0f), size = Size(size.width + 2 * reach, size.height))
+                    } else Modifier)
                     .clip(shape)
                     .background(c.solid(c.sheet))
-                    .border(1.dp, Color.White.copy(alpha = 0.06f), shape)
+                    .then(if (metro) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.06f), shape))
                     .tapOnly {}
                     .onFocusChanged { inside.set(it.hasFocus) }
                     // By touch nothing takes the focus as the sheet opens (the screen is in touch
                     // mode, where Android gives no first focus), so no text field raises the
                     // keyboard; a controller, out of touch mode, can always move in.
-                    .then(if (landscape) Modifier else Modifier.navigationBarsPadding())
+                    .then(if (landscape || metro) Modifier else Modifier.navigationBarsPadding())
                     .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp),
@@ -184,7 +196,7 @@ fun XdSheetOption(
 ) {
     val c = Xd.colors
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.s1).padding(horizontal = 12.dp, vertical = 10.dp),
+        modifier.fillMaxWidth().clip(xdRound(12.dp)).background(c.s1).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Column(Modifier.weight(1f)) {
@@ -207,7 +219,7 @@ fun XdMenuItem(
     tint: Color? = null,
 ) {
     val c = Xd.colors
-    val shape = RoundedCornerShape(12.dp)
+    val shape = xdRound(12.dp)
     Row(
         modifier.fillMaxWidth().focusRing(shape).clip(shape).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 11.dp),
@@ -254,8 +266,8 @@ fun XdToastHost(state: XdToastState, modifier: Modifier = Modifier) {
         AnimatedVisibility(toast != null, enter = fadeIn() + slideInVertically { it / 3 }, exit = fadeOut() + slideOutVertically { it / 3 }) {
             val t = toast ?: return@AnimatedVisibility
             Row(
-                Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xF7161C19))
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                Modifier.padding(horizontal = 16.dp).clip(xdRound(12.dp)).background(Color(0xF7161C19))
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), xdRound(12.dp))
                     .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -263,7 +275,7 @@ fun XdToastHost(state: XdToastState, modifier: Modifier = Modifier) {
                     modifier = Modifier.weight(1f, fill = false))
                 if (t.action != null) Text(
                     t.action, style = XdText.labelSm.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = c.acc,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { t.onAction?.invoke(); state.dismiss() }.padding(horizontal = 6.dp, vertical = 4.dp),
+                    modifier = Modifier.clip(xdRound(6.dp)).clickable { t.onAction?.invoke(); state.dismiss() }.padding(horizontal = 6.dp, vertical = 4.dp),
                 )
             }
         }

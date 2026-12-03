@@ -218,7 +218,7 @@ fun <T> XdSegmented(
     val c = Xd.colors
     Row(
         modifier
-            .clip(RoundedCornerShape(11.dp))
+            .clip(xdRound(11.dp))
             .background(c.s2)
             .padding(3.dp)
             .alpha(if (enabled) 1f else 0.4f),
@@ -226,7 +226,7 @@ fun <T> XdSegmented(
     ) {
         options.forEachIndexed { i, (value, label) ->
             val on = value == selected
-            val shape = RoundedCornerShape(8.dp)
+            val shape = xdRound(8.dp)
             Box(
                 Modifier
                     .focusRing(shape)
@@ -295,7 +295,7 @@ fun XdSearchField(
 ) {
     val c = Xd.colors
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = xdRound(12.dp)
     Row(
         modifier
             .height(height)
@@ -338,7 +338,7 @@ fun XdTextInput(
 ) {
     val c = Xd.colors
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(10.dp)
+    val shape = xdRound(10.dp)
     val style = if (mono) XdText.mono.copy(fontSize = 13.sp) else XdText.body
     Box(
         modifier
@@ -422,7 +422,7 @@ fun <T> XdSelect(
     val c = Xd.colors
     var open by remember { mutableStateOf(false) }
     val label = options.firstOrNull { it.first == selected }?.second ?: placeholder ?: selected?.toString().orEmpty()
-    val shape = RoundedCornerShape(10.dp)
+    val shape = xdRound(10.dp)
     Box(modifier) {
         Row(
             Modifier
@@ -467,7 +467,7 @@ fun XdStepper(
 ) {
     val c = Xd.colors
     Row(
-        modifier.clip(RoundedCornerShape(10.dp)).background(c.s3).padding(2.dp).alpha(if (enabled) 1f else 0.4f),
+        modifier.clip(xdRound(10.dp)).background(c.s3).padding(2.dp).alpha(if (enabled) 1f else 0.4f),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -481,7 +481,7 @@ fun XdStepper(
 @Composable
 private fun StepArrow(icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
     val c = Xd.colors
-    val shape = RoundedCornerShape(8.dp)
+    val shape = xdRound(8.dp)
     Box(
         Modifier.focusRing(shape).size(30.dp).clip(shape).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .alpha(if (enabled) 1f else 0.35f),
@@ -538,7 +538,7 @@ fun XdChipSeparator() {
 @Composable
 fun XdLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, style: TextStyle = XdText.labelSm) {
     val c = Xd.colors
-    val shape = RoundedCornerShape(6.dp)
+    val shape = xdRound(6.dp)
     Text(
         text, style = style, color = c.acc,
         modifier = modifier.focusRing(shape).clip(shape).clickable(role = Role.Button, onClick = onClick).padding(vertical = 2.dp),

@@ -135,6 +135,8 @@ val LocalSwapConfirm = staticCompositionLocalOf { false }
 
 @Composable
 fun BRail(current: XdArea?, modifier: Modifier = Modifier) {
+    // The 2012 dashboard had no side bar: in the Xbox 360 Experience, screens go back to it instead.
+    if (XdSkin.x360) return
     val c = Xd.colors
     val nav = LocalXdNavigator.current
     // Its colour runs under a cutout or a side navigation bar; the items stay clear of them.
@@ -147,7 +149,7 @@ fun BRail(current: XdArea?, modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Box(
-                Modifier.padding(bottom = 6.dp).size(30.dp).clip(RoundedCornerShape(9.dp))
+                Modifier.padding(bottom = 6.dp).size(30.dp).clip(xdRound(9.dp))
                     .background(Brush.sweepGradient(listOf(Color(0xFF9BE37F), Color(0xFF107C10), Color(0xFF3DBB2E), Color(0xFF9BE37F))))
             )
             for (a in XdArea.entries) if (a != XdArea.SETTINGS) RailItem(a, a == current) { nav.area(a) }
@@ -162,7 +164,7 @@ fun BRail(current: XdArea?, modifier: Modifier = Modifier) {
 @Composable
 private fun RailItem(area: XdArea, selected: Boolean, modifier: Modifier = Modifier.width(56.dp), onClick: () -> Unit) {
     val c = Xd.colors
-    val shape = RoundedCornerShape(12.dp)
+    val shape = xdRound(12.dp)
     Column(
         modifier.focusRing(shape).clip(shape)
             .background(if (selected) c.acc.copy(alpha = 0.13f) else Color.Transparent)
@@ -200,7 +202,7 @@ private fun X360RailSwitch(modifier: Modifier = Modifier.width(56.dp)) {
     val toggle = rememberX360Switch() ?: return
     val c = Xd.colors
     val on = LocalXdNavigator.current.x360
-    val shape = RoundedCornerShape(12.dp)
+    val shape = xdRound(12.dp)
     val tint = if (on) c.acc else c.fg3
     Column(
         modifier.focusRing(shape).clip(shape)
@@ -226,6 +228,7 @@ private fun X360RailSwitch(modifier: Modifier = Modifier.width(56.dp)) {
 /** The rail laid along the bottom in portrait, without the optional areas. */
 @Composable
 fun BBottomBar(current: XdArea?, modifier: Modifier = Modifier) {
+    if (XdSkin.x360) return
     val c = Xd.colors
     val nav = LocalXdNavigator.current
     // Above the navigation bar (three buttons or the gesture handle), its colour running under it.
@@ -255,6 +258,7 @@ fun BTopBar(
     portrait: Boolean = false,
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
+    if (XdSkin.x360) { MetroTopBar(title, modifier, subtitle, subtitleMono, onBack, lead, art, portrait, actions); return }
     val c = Xd.colors
     Column(modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth()) {
@@ -281,6 +285,58 @@ fun BTopBar(
         HorizontalDivider(thickness = 1.dp, color = c.line)
     }
 }
+
+/**
+ * A page's head in the Xbox 360 Experience, as the 2012 dashboard titled its pages: the name big,
+ * light and lowercase at the top left, no bar or line under it, and always a way back (to the
+ * dashboard, where the screen has none of its own, since there is no side bar). A game's own
+ * screens (with its cover) keep the game's name as it is written.
+ */
+@Composable
+private fun MetroTopBar(
+    title: String,
+    modifier: Modifier,
+    subtitle: String?,
+    subtitleMono: Boolean,
+    onBack: (() -> Unit)?,
+    lead: (@Composable () -> Unit)?,
+    art: Any?,
+    portrait: Boolean,
+    actions: (@Composable RowScope.() -> Unit)?,
+) {
+    val c = Xd.colors
+    val nav = LocalXdNavigator.current
+    val back = onBack ?: { nav.area(XdArea.GAMES) }
+    val name = if (art == null && lead == null) title.lowercase() else title
+    Box(modifier.fillMaxWidth()) {
+        if (art != null) {
+            AsyncImage(art, null, Modifier.matchParentSize().blur(30.dp), contentScale = ContentScale.Crop, alpha = 0.18f)
+        }
+        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 18.dp, top = if (portrait) 10.dp else 14.dp, bottom = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                XdIconButton(XdIcons.back, stringResource(R.string.xd_back), back)
+                if (lead != null) Box(Modifier.width(40.dp)) { lead() }
+                Column(Modifier.weight(1f)) {
+                    Text(name, style = XdText.page.copy(fontSize = if (portrait) 27.sp else 32.sp), color = c.fg,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (subtitle != null) Text(
+                        subtitle, style = if (subtitleMono) XdText.mono.copy(fontSize = 11.sp) else XdText.small,
+                        color = c.fg3, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (actions != null && !portrait) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
+            }
+            if (actions != null && portrait) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically, content = actions)
+        }
+    }
+}
+
+/** A screen's background: its colour, or in the Xbox 360 Experience the dashboard's dark grey. */
+fun Modifier.xdBackdrop(c: XdColors): Modifier = if (XdSkin.x360) background(MetroBackdrop) else background(c.bg)
+
+/** A heading as the current look writes it: lowercase in the Xbox 360 Experience. */
+fun xdHeading(text: String): String = if (XdSkin.x360) text.lowercase() else text
 
 // ---------------------------------------------------------------- sections
 
@@ -393,7 +449,7 @@ fun XdSectionedScreen(
         return
     }
     val c = Xd.colors
-    BoxWithConstraints(modifier.fillMaxSize().background(c.bg)) {
+    BoxWithConstraints(modifier.fillMaxSize().xdBackdrop(c)) {
         val portrait = maxHeight > maxWidth
         if (portrait) {
             Column(Modifier.fillMaxSize()) {
@@ -419,7 +475,9 @@ fun XdSectionedScreen(
                             var lastGroup: String? = null
                             for (s in sections) {
                                 if (s.group != null && s.group != lastGroup) {
-                                    Text(s.group.uppercase(), style = XdText.cardHead.copy(fontSize = 10.sp), color = c.fg3,
+                                    Text(if (XdSkin.x360) s.group.lowercase() else s.group.uppercase(),
+                                        style = if (XdSkin.x360) XdText.label.copy(fontWeight = FontWeight.Light, fontSize = 15.sp) else XdText.cardHead.copy(fontSize = 10.sp),
+                                        color = c.fg3,
                                         modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = if (lastGroup == null) 4.dp else 10.dp, bottom = 4.dp))
                                     lastGroup = s.group
                                 }
@@ -440,25 +498,29 @@ fun XdSectionedScreen(
 @Composable
 private fun SecNavItem(s: XdSection, selected: Boolean, onSelect: (String) -> Unit, compact: Boolean) {
     val c = Xd.colors
-    val shape = RoundedCornerShape(9.dp)
+    val shape = xdRound(9.dp)
     // Round 2: a section chosen by a link scrolls the list (a row in portrait) to it.
     val inView = remember { BringIntoViewRequester() }
     LaunchedEffect(selected) { if (selected) { withFrameNanos { }; inView.bringIntoView() } }
+    // Metro lists: the chosen line filled with the green, its words white.
+    val metro = XdSkin.x360
     Row(
-        Modifier.bringIntoViewRequester(inView).then(if (compact) Modifier else Modifier.fillMaxWidth()).focusRing(shape).heightIn(min = 33.dp).clip(shape)
-            .background(if (selected) c.s3 else Color.Transparent)
+        Modifier.bringIntoViewRequester(inView).then(if (compact) Modifier else Modifier.fillMaxWidth()).focusRing(shape)
+            .heightIn(min = if (metro) 38.dp else 33.dp).clip(shape)
+            .background(when { selected && metro -> c.acc; selected -> c.s3; else -> Color.Transparent })
             .clickable(role = Role.Tab) { s.goTo?.invoke() ?: onSelect(s.id) }
             .semantics { this.selected = selected }
             .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
-        Icon(s.icon, null, Modifier.size(17.dp), tint = if (selected) c.acc else c.fg3)
-        Text(s.title, style = XdText.labelSm, color = if (selected) c.fg else c.fg2, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = if (compact) Modifier else Modifier.weight(1f))
+        val on = selected && metro
+        Icon(s.icon, null, Modifier.size(17.dp), tint = when { on -> c.onAcc; selected -> c.acc; else -> c.fg3 })
+        Text(s.title, style = if (metro) XdText.label else XdText.labelSm, color = when { on -> c.onAcc; selected -> c.fg; else -> c.fg2 },
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = if (compact) Modifier else Modifier.weight(1f))
         when {
-            s.goTo != null -> Icon(XdIcons.chevR, null, Modifier.size(14.dp), tint = c.fg3)
-            s.badge != null -> Text(s.badge, style = XdText.monoNum.copy(fontSize = 10.5.sp), color = c.acc)
+            s.goTo != null -> Icon(XdIcons.chevR, null, Modifier.size(14.dp), tint = if (on) c.onAcc else c.fg3)
+            s.badge != null -> Text(s.badge, style = XdText.monoNum.copy(fontSize = 10.5.sp), color = if (on) c.onAcc else c.acc)
         }
     }
 }
@@ -469,7 +531,7 @@ private fun SectionBody(section: XdSection?, modifier: Modifier, top: @Composabl
     if (section == null) { Box(modifier); return }
     val head: @Composable ColumnScope.() -> Unit = {
         top()
-        if (section.heading != null) Text(section.heading, style = XdText.h2, color = c.fg, modifier = Modifier.padding(bottom = 10.dp))
+        if (section.heading != null) Text(xdHeading(section.heading), style = XdText.h2, color = c.fg, modifier = Modifier.padding(bottom = 10.dp))
         if (section.lead != null) Text(section.lead, style = XdText.bodySm, color = c.fg3, modifier = Modifier.readable().padding(bottom = 12.dp))
     }
     if (section.scroll) {
@@ -517,7 +579,7 @@ fun XdSingleScreen(
         }
         return
     }
-    BoxWithConstraints(modifier.fillMaxSize().background(c.bg)) {
+    BoxWithConstraints(modifier.fillMaxSize().xdBackdrop(c)) {
         val portrait = maxHeight > maxWidth
         val body: @Composable (Modifier) -> Unit = { m ->
             Column(m.windowInsetsPadding(WindowInsets.safeDrawing.part(top = true, end = !portrait))) {
@@ -542,6 +604,15 @@ fun XdSingleScreen(
 @Composable
 fun CBackground(art: Any?, modifier: Modifier = Modifier) {
     val c = Xd.colors
+    if (XdSkin.x360) {
+        // The dashboard's grey behind every page, the game's art only a faint wash over it.
+        Box(modifier.fillMaxSize().background(MetroBackdrop)) {
+            Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.09f), Color.Transparent), radius = 1500f,
+                center = androidx.compose.ui.geometry.Offset(0f, 0f))))
+            if (art != null) AsyncImage(art, null, Modifier.fillMaxSize().blur(48.dp), contentScale = ContentScale.Crop, alpha = 0.16f)
+        }
+        return
+    }
     Box(modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF070908), Color(0xFF020303))))) {
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(c.dyn.copy(alpha = 0.62f), Color.Transparent), radius = 1400f)))
         if (art != null) AsyncImage(art, null, Modifier.fillMaxSize().blur(48.dp), contentScale = ContentScale.Crop, alpha = 0.45f)
@@ -574,17 +645,17 @@ fun CHints(hints: List<XdHint>, modifier: Modifier = Modifier, trailing: String?
     Row(
         modifier.fillMaxWidth().height(42.dp)
             // [scrim] false: inside a panel, which has its own background and padding.
-            .then(if (scrim) Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f)))) else Modifier)
+            .then(if (scrim && !XdSkin.x360) Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f)))) else Modifier)
             .horizontalScroll(rememberScrollState()).padding(horizontal = if (scrim) 20.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         for (h in hints) {
             Row(
-                Modifier.clip(RoundedCornerShape(8.dp)).then(if (h.onClick != null) Modifier.clickable(onClick = h.onClick) else Modifier),
+                Modifier.clip(xdRound(8.dp)).then(if (h.onClick != null) Modifier.clickable(onClick = h.onClick) else Modifier),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 for (b in h.buttons.split('/')) ButtonGlyph(b)
-                Text(h.label, style = XdText.labelSm.copy(fontSize = 12.5.sp), color = c.fg2, maxLines = 1)
+                Text(xdHeading(h.label), style = XdText.labelSm.copy(fontSize = 12.5.sp), color = c.fg2, maxLines = 1)
             }
         }
         if (trailing != null) {
@@ -606,7 +677,7 @@ fun ButtonGlyph(button: String, size: Dp = 22.dp) {
     }
     val round = button.length == 1 && button[0].isLetter()
     Box(
-        Modifier.heightIn(min = size).widthIn(min = size).clip(if (round) CircleShape else RoundedCornerShape(6.dp)).background(bg)
+        Modifier.heightIn(min = size).widthIn(min = size).clip(if (round) CircleShape else xdRound(6.dp)).background(bg)
             .padding(horizontal = if (round) 0.dp else 6.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -626,17 +697,22 @@ fun CHead(
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val c = Xd.colors
+    val metro = XdSkin.x360
     Row(modifier.fillMaxWidth().padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
         if (onBack != null) XdIconButton(XdIcons.back, stringResource(R.string.xd_back), onBack)
         when {
             lead != null -> Box(Modifier.width(44.dp)) { lead() }
-            headIcon != null -> Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.s2), contentAlignment = Alignment.Center) {
+            // Metro pages had no badge before their name.
+            metro -> {}
+            headIcon != null -> Box(Modifier.size(40.dp).clip(xdRound(12.dp)).background(c.s2), contentAlignment = Alignment.Center) {
                 Icon(headIcon, null, Modifier.size(22.dp), tint = c.acc)
             }
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = XdText.h1.copy(fontSize = 19.sp), color = c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (metro) Text(if (lead == null) title.lowercase() else title, style = XdText.page.copy(fontSize = 28.sp), color = c.fg,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            else Text(title, style = XdText.h1.copy(fontSize = 19.sp), color = c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, style = XdText.small, color = c.fg3, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (actions != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
@@ -741,7 +817,9 @@ private fun CSectioned(
                             var lastGroup: String? = null
                             for (s in sections) {
                                 if (s.group != null && s.group != lastGroup) {
-                                    Text(s.group.uppercase(), style = XdText.cardHead.copy(fontSize = 10.sp), color = c.fg3,
+                                    Text(if (XdSkin.x360) s.group.lowercase() else s.group.uppercase(),
+                                        style = if (XdSkin.x360) XdText.label.copy(fontWeight = FontWeight.Light, fontSize = 15.sp) else XdText.cardHead.copy(fontSize = 10.sp),
+                                        color = c.fg3,
                                         modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 2.dp))
                                     lastGroup = s.group
                                 }
@@ -766,7 +844,7 @@ private fun CSectioned(
 private fun CMenuItem(s: XdSection, selected: Boolean, onSelect: (String) -> Unit, requester: FocusRequester, portrait: Boolean) {
     val c = Xd.colors
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = xdRound(12.dp)
     Row(
         Modifier
             .then(if (portrait) Modifier else Modifier.fillMaxWidth())
@@ -804,7 +882,7 @@ private fun CPanel(section: XdSection?, modifier: Modifier, portrait: Boolean, t
     else Modifier.padding(start = 10.dp, end = 22.dp, top = 16.dp, bottom = 18.dp)
     val head: @Composable ColumnScope.() -> Unit = {
         top()
-        if (section.heading != null) Text(section.heading, style = XdText.h2c, color = c.fg, modifier = Modifier.padding(bottom = 12.dp))
+        if (section.heading != null) Text(xdHeading(section.heading), style = XdText.h2c, color = c.fg, modifier = Modifier.padding(bottom = 12.dp))
         if (section.lead != null) Text(section.lead, style = XdText.bodySm, color = c.fg3, modifier = Modifier.readable().padding(bottom = 12.dp))
     }
     if (section.scroll) {
@@ -828,7 +906,8 @@ fun CGuide(onDismiss: () -> Unit) {
         ) {
             Column(
                 Modifier.fillMaxHeight().widthIn(max = 320.dp).fillMaxWidth(0.86f)
-                    .background(Brush.verticalGradient(listOf(Color(0xFF151B18), Color(0xFF0D110F))))
+                    .background(Brush.verticalGradient(
+                        if (XdSkin.x360) listOf(Color(0xFF353938), Color(0xFF222524)) else listOf(Color(0xFF151B18), Color(0xFF0D110F))))
                     .tapOnly {}
                     .windowInsetsPadding(WindowInsets.safeDrawing.part(top = true, start = true, bottom = true))
                     .verticalScroll(rememberScrollState())
@@ -878,7 +957,7 @@ fun CGuide(onDismiss: () -> Unit) {
 private fun GuideItem(icon: ImageVector, text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = Xd.colors
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = xdRound(12.dp)
     Row(
         modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.scale(if (focused) 1.02f else 1f).heightIn(min = 42.dp).clip(shape)
             .background(if (focused) c.acc else Color.Transparent).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),

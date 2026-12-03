@@ -81,6 +81,7 @@ import xendroid.compose.ui.design.XdStatusPill
 import xendroid.compose.ui.design.XdText
 import xendroid.compose.ui.design.padButtonOf
 import xendroid.compose.ui.design.part
+import xendroid.compose.ui.design.xdRound
 
 /** One library card's art: the cover file (or icon) and whether only the 64 px icon exists. */
 class CoverArt(val model: Any, val smart: Boolean)
@@ -249,7 +250,7 @@ private fun LibraryCard(
 ) {
     val c = Xd.colors
     var focused by remember { mutableStateOf(false) }
-    val radius = RoundedCornerShape(c.coverRadius)
+    val radius = xdRound(c.coverRadius)
     Column(
         modifier
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }

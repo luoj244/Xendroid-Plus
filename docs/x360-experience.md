@@ -3,11 +3,15 @@
 An optional dashboard that takes the library's place and recreates the Xbox 360 dashboard as it
 looked after the fall 2012 update (the last "Metro" dashboard). It is off by default. To turn it
 on, tap **Xbox 360** on the side bar, just above Settings (along the bottom bar in portrait;
-with a controller, it is in the Start menu). The dashboard opens at once. Its light is lit while
-the experience is on; tapping it again turns it off, with Undo. Inside the dashboard, the
-**standard interface** tile on the settings channel turns it off too. The choice is kept between
+with a controller, it is in the Start menu). The dashboard opens at once. While it is on there is
+no side bar (the 2012 dashboard had none): the **standard interface** tile on the dashboard's
+settings channel turns it off, as does the Start menu with a controller (with Undo). The choice is kept between
 sessions (`ui_look` preferences, key `x360_experience`). With it off, the app is as before, apart
 from the switch on the side bar.
+
+While it is on, **every screen of the app takes the 2012 look**, not only the dashboard: Settings,
+the game sheet, profiles, content, controls, drivers, dialogs and the in-game menu (see
+[Every screen](#every-screen)).
 
 ## What it recreates
 
@@ -27,10 +31,14 @@ from the switch on the side bar.
 - **Motion**: channels slide with a long settle and their columns trail slightly (parallax); the
   tiles fly in column by column when the dashboard appears; drilling into "my games & apps" zooms
   through, coming back settles the dashboard behind it.
-- **Home** keeps to the 2012 essentials and stays uncluttered: the game you were playing in the
-  big window, **my pins** and **recent** under it (the update renamed Quickplay to Recent and put
-  My Pins just below that window), and beside it, where the console ran its promotions, "my games &
-  apps" and one of your games in the spotlight. Five tiles; the rest is on the other channels.
+- **Home** fills the grid with nine tiles, as the 2012 home did: the game you were playing in the
+  big window at the top left, where the disc tile was; **my pins** and **recent** under it (the
+  update renamed Quickplay to Recent and put My Pins just below that window); and beside it, where
+  the console ran its five promotions and its Kinect tile, one of your games in a big spotlight (a
+  different one each day), "my games & apps", three more of your games and updates & DLC. A short
+  library leaves the app's own tiles (game folders, controller test, content) in the game slots.
+- **Every channel full**: the 2012 update fitted nine to twelve tiles on each channel, so social,
+  games, apps and settings use all five columns too.
 - **Startup**: when the experience opens (each app start, and when it is turned on), streaks of
   green light cross a dark screen, meet in a line and the app's mark rises out of the glow before
   the tiles fly in. Any button or a tap skips it.
@@ -59,11 +67,11 @@ from the switch on the side bar.
 | Channel | Tiles |
 | --- | --- |
 | search | The search box (name or Title ID) and the matching games; before typing, your games |
-| home | Last played game, my pins (favorites), recent, my games & apps, spotlight |
-| social | Who plays (profiles), sign in/switch/create, phone as controller, controller test, controls |
+| home | Last played game, my pins (favorites), recent, a big spotlight, my games & apps, three more games, updates & DLC |
+| social | Who plays (profiles), sign in/switch/create, phone as controller, controller test, controls, time played, most played game, touch controls |
 | games | Most played game, search, my games & apps, pins, recent, a collection (or game folders), install content, updates & DLC, three more games |
-| apps | Updates & DLC, install content, GPU drivers, controls, touch controls, diagnostics, compare runs, user data, app updates, about |
-| settings | System (Settings), preferences (Interface), profile, language, data & backup, game folders, GPU drivers, **standard interface** (turns the experience off), about, sounds on/off |
+| apps | Updates & DLC, install content, GPU drivers, controls, touch controls, diagnostics, compare runs, user data, app updates, about, game folders, phone as controller, controller test |
+| settings | System (Settings), preferences (Interface), profile, language, data & backup, game folders, GPU drivers, **standard interface** (turns the experience off), about, sounds on/off, app updates, controls, **turn off** (closes the app, as the console's tile switched it off) |
 
 Pins are the library's favorites; "my games & apps" is the whole library with the filters on the
 left (all games, pins, recent, each collection). Games start through the library's own launch flow
@@ -71,6 +79,25 @@ left (all games, pins, recent, each collection). Games start through the library
 the existing game sheet. Every other tile opens the app's existing screen, and Back returns to the
 dashboard. The setup assistant still runs in the standard library (first run, or from About) and
 the dashboard comes back when it closes.
+
+## Every screen
+
+The rest of the app follows the experience through its design system (`XdSkin` in
+`ui/design/XdTheme.kt`), so each screen changes without being rewritten:
+
+- **Colours**: the dashboard's dark greys, with the Xbox green for what is chosen or focused and
+  white words on it; controller screens no longer take their colour from the game's cover.
+- **Words**: Open Sans (standing in for Segoe), titles lighter; page names big, light and
+  lowercase at the top left, as the 2012 pages wrote "system settings".
+- **Square corners** everywhere (buttons, cards, covers, lists, menus), as Metro drew them.
+- **No side bar**: the 2012 dashboard had none. Each screen has a back arrow by its name, which
+  goes back to the dashboard where the screen has no other way back.
+- **Lists of sections** (Settings, the game sheet…): the chosen line filled with the green.
+- **The dashboard's grey backdrop** behind every page, a game's art only a faint wash over it.
+- **Dialogs** as a band across the whole screen, and the button legend in lowercase.
+
+The experience is turned off from the dashboard (settings channel → standard interface) or, with a
+controller, from the Start menu.
 
 ## Controls
 

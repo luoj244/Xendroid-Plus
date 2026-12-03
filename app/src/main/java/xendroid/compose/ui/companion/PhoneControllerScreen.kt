@@ -77,6 +77,7 @@ import xendroid.compose.ui.design.XdSingleScreen
 import xendroid.compose.ui.design.XdText
 import xendroid.compose.ui.design.controllerLeaves
 import xendroid.compose.ui.rumbleLabel
+import xendroid.compose.ui.design.xdRound
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -218,7 +219,7 @@ private fun Field(label: String, content: @Composable () -> Unit) {
 private fun Input(value: String, onValue: (String) -> Unit, placeholder: String, enabled: Boolean, type: KeyboardType, mono: Boolean, big: Boolean = false) {
     val c = Xd.colors
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = xdRound(12.dp)
     val style = when {
         big -> XdText.mono.copy(fontSize = 26.sp, letterSpacing = 0.3.em)
         mono -> XdText.mono.copy(fontSize = 15.sp)

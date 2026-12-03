@@ -9,8 +9,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
@@ -24,6 +31,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import xendroid.compose.R
+
+/**
+ * The look every screen takes: the standard one, or the Xbox 360 Experience's, after the 2012
+ * Metro dashboard (dark greys and Xbox green, Open Sans standing in for Segoe, lowercase titles
+ * and square corners). Set at start and whenever the experience is turned on or off; it is
+ * snapshot state, so the colours, text styles and shapes read from it follow it as it changes.
+ */
+object XdSkin {
+    var x360: Boolean by mutableStateOf(false)
+}
+
+/** A rounded corner of the standard look; square in the Xbox 360 Experience, as Metro drew everything. */
+fun xdRound(radius: Dp): Shape = if (XdSkin.x360) RectangleShape else RoundedCornerShape(radius)
+
+/** [xdRound] with a radius per corner. */
+fun xdRoundCorners(topStart: Dp = 0.dp, topEnd: Dp = 0.dp, bottomEnd: Dp = 0.dp, bottomStart: Dp = 0.dp): Shape =
+    if (XdSkin.x360) RectangleShape
+    else RoundedCornerShape(topStart = topStart, topEnd = topEnd, bottomEnd = bottomEnd, bottomStart = bottomStart)
+
+/** The Xbox 360 Experience's backdrop behind every screen: the dashboard's dark grey, lighter at the top. */
+val MetroBackdrop: Brush = Brush.verticalGradient(listOf(Color(0xFF303433), Color(0xFF1F2221), Color(0xFF121413)))
 
 /**
  * The redesign's tokens (docs/ui-redesign/bc): one dark set of colours for touch (B) and a
@@ -84,7 +112,30 @@ data class XdColors(
             acc = Color(0xFF9BE37F), onAcc = Color(0xFF0A1A08), dyn = Color(0xFF1D4F3A), controller = true,
         )
 
+        /**
+         * The Xbox 360 Experience's set (2012 Metro): dark greys, Xbox green with white words on
+         * it, and no tint from the covers. Controller mode keeps its see-through surfaces.
+         */
+        val MetroTouch = XdColors(
+            bg = Color(0xFF1F2221), s1 = Color(0xFF282C2B), s2 = Color(0xFF303534), s3 = Color(0xFF3B403F),
+            s4 = Color(0xFF474D4B), sheet = Color(0xFF2A2E2D),
+            line = Color(0x1FFFFFFF), line2 = Color(0x3DFFFFFF),
+            fg = Color(0xFFF2F4F3), fg2 = Color(0xFFC6CBC9), fg3 = Color(0xFF8F9593),
+            acc = Color(0xFF4A9E28), onAcc = Color.White, dyn = Color(0xFF2E3231), controller = false,
+        )
+        val MetroController = MetroTouch.copy(
+            s1 = Color(0x14FFFFFF), s2 = Color(0x1FFFFFFF), s3 = Color(0x2EFFFFFF), s4 = Color(0x40FFFFFF),
+            sheet = Color(0xFF262A29), controller = true,
+        )
+
         fun of(mode: InputMode) = if (mode == InputMode.CONTROLLER) Controller else Touch
+
+        /** The set for [mode] in the current skin ([XdSkin]). */
+        fun current(mode: InputMode) = when {
+            !XdSkin.x360 -> of(mode)
+            mode == InputMode.CONTROLLER -> MetroController
+            else -> MetroTouch
+        }
     }
 
     /** Controller mode takes its accent from the cover: [dyn] behind, a readable [accent] on top. */
@@ -136,37 +187,85 @@ object XdFonts {
         Font(R.font.jetbrains_mono, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
         Font(R.font.jetbrains_mono, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
     )
+    /** The Xbox 360 Experience's words: Open Sans (SIL OFL), standing in for the console's Segoe. */
+    val metro = FontFamily(
+        Font(R.font.x360_open_sans_light, FontWeight.Light),
+        Font(R.font.x360_open_sans_regular, FontWeight.Normal),
+        Font(R.font.x360_open_sans_regular, FontWeight.Medium),
+        Font(R.font.x360_open_sans_semibold, FontWeight.SemiBold),
+        Font(R.font.x360_open_sans_semibold, FontWeight.Bold),
+        Font(R.font.x360_open_sans_semibold, FontWeight.ExtraBold),
+    )
 }
 
-/** The text styles the screens use, named after the prototype's classes. */
-object XdText {
-    private fun s(family: FontFamily, size: TextUnit, weight: FontWeight, line: TextUnit = TextUnit.Unspecified,
-                  spacing: TextUnit = TextUnit.Unspecified) =
-        TextStyle(fontFamily = family, fontSize = size, fontWeight = weight, lineHeight = line, letterSpacing = spacing)
+private fun xdStyle(family: FontFamily, size: TextUnit, weight: FontWeight, line: TextUnit = TextUnit.Unspecified,
+                    spacing: TextUnit = TextUnit.Unspecified) =
+    TextStyle(fontFamily = family, fontSize = size, fontWeight = weight, lineHeight = line, letterSpacing = spacing)
 
-    val body = s(XdFonts.body, 14.sp, FontWeight.Normal, 19.6.sp)
-    val bodySm = s(XdFonts.body, 13.sp, FontWeight.Normal, 18.sp)
-    val note = s(XdFonts.body, 12.5.sp, FontWeight.Normal, 17.sp)
-    val small = s(XdFonts.body, 12.sp, FontWeight.Normal, 16.sp)
-    val tiny = s(XdFonts.body, 11.5.sp, FontWeight.Normal, 15.sp)
-    val label = s(XdFonts.body, 14.sp, FontWeight.SemiBold, 18.sp)
-    val labelSm = s(XdFonts.body, 13.sp, FontWeight.SemiBold, 17.sp)
-    val button = s(XdFonts.body, 13.5.sp, FontWeight.SemiBold, 16.sp)
-    val chip = s(XdFonts.body, 12.5.sp, FontWeight.SemiBold, 15.sp)
-    val eyebrow = s(XdFonts.body, 11.5.sp, FontWeight.Bold, 14.sp, 0.13.em)
-    val cardHead = s(XdFonts.body, 11.5.sp, FontWeight.Bold, 14.sp, 0.1.em)
-    val railLabel = s(XdFonts.body, 10.sp, FontWeight.SemiBold, 12.sp)
-    val h1 = s(XdFonts.display, 21.sp, FontWeight.Bold, 22.sp)
-    val h2 = s(XdFonts.display, 22.sp, FontWeight.Bold, 24.sp)
-    val h2c = s(XdFonts.display, 23.sp, FontWeight.Bold, 25.sp)
-    val hero = s(XdFonts.display, 34.sp, FontWeight.Bold, 35.sp)
-    val heroSm = s(XdFonts.display, 26.sp, FontWeight.Bold, 27.sp)
-    val sheetTitle = s(XdFonts.display, 22.sp, FontWeight.Bold, 24.sp)
-    val kpi = s(XdFonts.display, 24.sp, FontWeight.Bold, 25.sp)
-    val blade = s(XdFonts.display, 15.5.sp, FontWeight.SemiBold, 16.sp, 0.06.em)
-    val mono = s(XdFonts.mono, 11.5.sp, FontWeight.Medium, 15.sp)
-    val monoSm = s(XdFonts.mono, 10.5.sp, FontWeight.Medium, 13.sp)
-    val monoNum = s(XdFonts.mono, 11.sp, FontWeight.SemiBold, 13.sp)
+/**
+ * The text styles the screens use, named after the prototype's classes. In the Xbox 360
+ * Experience ([XdSkin]) they come in Open Sans, titles lighter, as the 2012 dashboard wrote them.
+ */
+object XdText {
+    private class Styles(b: FontFamily, d: FontFamily, metro: Boolean) {
+        /** Titles: bold in the standard look, regular or light in Metro's. */
+        private val title = if (metro) FontWeight.Normal else FontWeight.Bold
+        private val big = if (metro) FontWeight.Light else FontWeight.Bold
+        val body = xdStyle(b, 14.sp, FontWeight.Normal, 19.6.sp)
+        val bodySm = xdStyle(b, 13.sp, FontWeight.Normal, 18.sp)
+        val note = xdStyle(b, 12.5.sp, FontWeight.Normal, 17.sp)
+        val small = xdStyle(b, 12.sp, FontWeight.Normal, 16.sp)
+        val tiny = xdStyle(b, 11.5.sp, FontWeight.Normal, 15.sp)
+        val label = xdStyle(b, 14.sp, FontWeight.SemiBold, 18.sp)
+        val labelSm = xdStyle(b, 13.sp, FontWeight.SemiBold, 17.sp)
+        val button = xdStyle(b, 13.5.sp, FontWeight.SemiBold, 16.sp)
+        val chip = xdStyle(b, 12.5.sp, FontWeight.SemiBold, 15.sp)
+        val eyebrow = xdStyle(b, 11.5.sp, FontWeight.Bold, 14.sp, if (metro) 0.04.em else 0.13.em)
+        val cardHead = xdStyle(b, 11.5.sp, FontWeight.Bold, 14.sp, if (metro) 0.04.em else 0.1.em)
+        val railLabel = xdStyle(b, 10.sp, FontWeight.SemiBold, 12.sp)
+        val h1 = xdStyle(d, if (metro) 22.sp else 21.sp, title, if (metro) 27.sp else 22.sp)
+        val h2 = xdStyle(d, if (metro) 23.sp else 22.sp, title, if (metro) 28.sp else 24.sp)
+        val h2c = xdStyle(d, if (metro) 24.sp else 23.sp, title, if (metro) 29.sp else 25.sp)
+        val hero = xdStyle(d, if (metro) 38.sp else 34.sp, big, if (metro) 44.sp else 35.sp)
+        val heroSm = xdStyle(d, if (metro) 28.sp else 26.sp, big, if (metro) 33.sp else 27.sp)
+        val sheetTitle = xdStyle(d, if (metro) 24.sp else 22.sp, title, if (metro) 29.sp else 24.sp)
+        val kpi = xdStyle(d, 24.sp, if (metro) FontWeight.SemiBold else FontWeight.Bold, if (metro) 29.sp else 25.sp)
+        val blade = xdStyle(d, 15.5.sp, FontWeight.SemiBold, if (metro) 19.sp else 16.sp, if (metro) 0.02.em else 0.06.em)
+        /** A Metro page's name: big, light and lowercase ("system settings"). */
+        val page = xdStyle(d, if (metro) 34.sp else 21.sp, big, if (metro) 40.sp else 22.sp)
+        val mono = xdStyle(XdFonts.mono, 11.5.sp, FontWeight.Medium, 15.sp)
+        val monoSm = xdStyle(XdFonts.mono, 10.5.sp, FontWeight.Medium, 13.sp)
+        val monoNum = xdStyle(XdFonts.mono, 11.sp, FontWeight.SemiBold, 13.sp)
+    }
+
+    private val standard by lazy { Styles(XdFonts.body, XdFonts.display, metro = false) }
+    private val metro by lazy { Styles(XdFonts.metro, XdFonts.metro, metro = true) }
+    private val on: Styles get() = if (XdSkin.x360) metro else standard
+
+    val body: TextStyle get() = on.body
+    val bodySm: TextStyle get() = on.bodySm
+    val note: TextStyle get() = on.note
+    val small: TextStyle get() = on.small
+    val tiny: TextStyle get() = on.tiny
+    val label: TextStyle get() = on.label
+    val labelSm: TextStyle get() = on.labelSm
+    val button: TextStyle get() = on.button
+    val chip: TextStyle get() = on.chip
+    val eyebrow: TextStyle get() = on.eyebrow
+    val cardHead: TextStyle get() = on.cardHead
+    val railLabel: TextStyle get() = on.railLabel
+    val h1: TextStyle get() = on.h1
+    val h2: TextStyle get() = on.h2
+    val h2c: TextStyle get() = on.h2c
+    val hero: TextStyle get() = on.hero
+    val heroSm: TextStyle get() = on.heroSm
+    val sheetTitle: TextStyle get() = on.sheetTitle
+    val kpi: TextStyle get() = on.kpi
+    val blade: TextStyle get() = on.blade
+    val page: TextStyle get() = on.page
+    val mono: TextStyle get() = on.mono
+    val monoSm: TextStyle get() = on.monoSm
+    val monoNum: TextStyle get() = on.monoNum
 }
 
 val LocalXd = compositionLocalOf { XdColors.Touch }
@@ -206,23 +305,29 @@ private fun scheme(c: XdColors): ColorScheme {
     )
 }
 
-private val typography = Typography(
-    displayLarge = TextStyle(fontFamily = XdFonts.display, fontWeight = FontWeight.Bold, fontSize = 48.sp, lineHeight = 50.sp),
-    displayMedium = TextStyle(fontFamily = XdFonts.display, fontWeight = FontWeight.Bold, fontSize = 40.sp, lineHeight = 42.sp),
-    displaySmall = TextStyle(fontFamily = XdFonts.display, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 36.sp),
-    headlineLarge = TextStyle(fontFamily = XdFonts.display, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 32.sp),
-    headlineMedium = TextStyle(fontFamily = XdFonts.display, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 28.sp),
-    headlineSmall = TextStyle(fontFamily = XdFonts.display, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 25.sp),
-    titleLarge = TextStyle(fontFamily = XdFonts.display, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 24.sp),
-    titleMedium = TextStyle(fontFamily = XdFonts.body, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp),
-    titleSmall = TextStyle(fontFamily = XdFonts.body, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, lineHeight = 18.sp),
-    bodyLarge = TextStyle(fontFamily = XdFonts.body, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 21.sp),
-    bodyMedium = TextStyle(fontFamily = XdFonts.body, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 19.6.sp),
-    bodySmall = TextStyle(fontFamily = XdFonts.body, fontWeight = FontWeight.Normal, fontSize = 12.5.sp, lineHeight = 17.sp),
-    labelLarge = TextStyle(fontFamily = XdFonts.body, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, lineHeight = 17.sp),
-    labelMedium = TextStyle(fontFamily = XdFonts.body, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, lineHeight = 16.sp),
-    labelSmall = TextStyle(fontFamily = XdFonts.body, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 14.sp),
+private fun typographyOf(display: FontFamily, body: FontFamily) = Typography(
+    displayLarge = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold, fontSize = 48.sp, lineHeight = 50.sp),
+    displayMedium = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold, fontSize = 40.sp, lineHeight = 42.sp),
+    displaySmall = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 36.sp),
+    headlineLarge = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 32.sp),
+    headlineMedium = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 28.sp),
+    headlineSmall = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 25.sp),
+    titleLarge = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 24.sp),
+    titleMedium = TextStyle(fontFamily = body, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp),
+    titleSmall = TextStyle(fontFamily = body, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, lineHeight = 18.sp),
+    bodyLarge = TextStyle(fontFamily = body, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 21.sp),
+    bodyMedium = TextStyle(fontFamily = body, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 19.6.sp),
+    bodySmall = TextStyle(fontFamily = body, fontWeight = FontWeight.Normal, fontSize = 12.5.sp, lineHeight = 17.sp),
+    labelLarge = TextStyle(fontFamily = body, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, lineHeight = 17.sp),
+    labelMedium = TextStyle(fontFamily = body, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, lineHeight = 16.sp),
+    labelSmall = TextStyle(fontFamily = body, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 14.sp),
 )
+
+private val typography by lazy { typographyOf(XdFonts.display, XdFonts.body) }
+private val metroTypography by lazy { typographyOf(XdFonts.metro, XdFonts.metro) }
+
+/** The Material typography of the current skin. */
+private val currentTypography: Typography get() = if (XdSkin.x360) metroTypography else typography
 
 /**
  * Tokens for [mode], with the Material theme built from them. [colors] replaces the set (a
@@ -230,21 +335,24 @@ private val typography = Typography(
  */
 @Composable
 fun XdTheme(mode: InputMode, colors: XdColors? = null, content: @Composable () -> Unit) {
-    val c = colors ?: XdColors.of(mode)
+    val c = colors ?: XdColors.current(mode)
     val scheme = remember(c) { scheme(c) }
     CompositionLocalProvider(LocalXd provides c, LocalInputMode provides mode) {
-        MaterialTheme(colorScheme = scheme, typography = typography, content = content)
+        MaterialTheme(colorScheme = scheme, typography = currentTypography, content = content)
     }
 }
 
-/** Re-provides the tokens tinted by a cover (controller mode); touch mode keeps its set. */
+/**
+ * Re-provides the tokens tinted by a cover (controller mode); touch mode keeps its set, and so
+ * does the Xbox 360 Experience, whose green stays the same on every screen.
+ */
 @Composable
 fun WithCoverColors(dyn: Color?, accent: Color?, content: @Composable () -> Unit) {
     val base = LocalXd.current
-    if (!base.controller || dyn == null || accent == null) { content(); return }
+    if (XdSkin.x360 || !base.controller || dyn == null || accent == null) { content(); return }
     val tinted = remember(base, dyn, accent) { base.withCover(dyn, accent) }
     val scheme = remember(tinted) { scheme(tinted) }
     CompositionLocalProvider(LocalXd provides tinted) {
-        MaterialTheme(colorScheme = scheme, typography = typography, content = content)
+        MaterialTheme(colorScheme = scheme, typography = currentTypography, content = content)
     }
 }

@@ -30,6 +30,8 @@ internal class X360PageActions(
     /** The dashboard's sounds: whether they play, and the switch on the settings channel. */
     val soundsOn: Boolean,
     val toggleSounds: () -> Unit,
+    /** The settings channel's "turn off": the app closes, as the console's tile turned it off. */
+    val turnOff: () -> Unit,
     val links: X360Links,
 )
 
@@ -116,9 +118,10 @@ internal fun x360Pages(
         })
     }
 
-    // ---- home, kept to the 2012 essentials: the game you were playing in the big window, my pins
-    // and recent under it, and beside it where the console ran its promotions, the way into your
-    // games and one of them in the spotlight. Everything else lives on its own channel.
+    // ---- home, as in 2012: nine tiles over the whole grid of five by three. The game you were
+    // playing in the big window (where the disc tile was), my pins and recent under it; beside it,
+    // where the console ran its promotions, one of your games in a big spotlight and smaller
+    // tiles around it: the way into your games, more of them, and updates & DLC.
     val home = buildList {
         val hero = featured.getOrNull(0)
         add(if (hero != null) game("home:hero", hero, X360Cell(0, 0, 2, 2), big = true) else stateTile("home:hero", X360Cell(0, 0, 2, 2)))
@@ -127,11 +130,27 @@ internal fun x360Pages(
         add(panel("home:recent", X360Cell(1, 2), recentLabel, XdIcons.clock, thumbs = recent.take(3).map { art(it).model }) {
             a.openView(LibraryFilter.Recent, "")
         })
-        add(panel("home:mine", X360Cell(2, 0, 2, 1), myGames, XdIcons.grid, detail = count(data.games.size)) { a.openView(LibraryFilter.All, "") })
         // One of your games in the spotlight, a different one each day.
         val pool = byName.filter { it.stableId != hero?.stableId }
         val spotlight = pool.getOrNull(((now / DateUtils.DAY_IN_MILLIS) % pool.size.coerceAtLeast(1)).toInt())
-        spotlight?.let { add(game("home:spot", it, X360Cell(2, 1, 2, 1), line = s(R.string.x360_spotlight))) }
+        if (spotlight != null) add(game("home:spot", spotlight, X360Cell(2, 0, 2, 2), big = true, line = s(R.string.x360_spotlight)))
+        else add(action("home:spot", X360Cell(2, 0, 2, 2), folders, XdIcons.folder, detail = s(R.string.x360_add_games_sub)) {
+            a.links.onOpenGameFolders()
+        })
+        add(panel("home:mine", X360Cell(4, 0), myGames, XdIcons.grid, detail = count(data.games.size)) { a.openView(LibraryFilter.All, "") })
+        // More of your games in the small tiles; a short library leaves the app's own tiles there.
+        val more = (recent + pins + byName).distinctBy { it.stableId }
+            .filter { it.stableId != hero?.stableId && it.stableId != spotlight?.stableId }
+        val fillers = listOf<(X360Cell) -> X360TileSpec>(
+            { cell -> action("home:folders", cell, folders, XdIcons.folder) { a.links.onOpenGameFolders() } },
+            { cell -> action("home:test", cell, s(R.string.x360_controller_test), XdIcons.gamepad) { a.links.onOpenControllerTest() } },
+            { cell -> action("home:content", cell, content, XdIcons.box) { a.links.onOpenContent() } },
+        )
+        listOf(X360Cell(4, 1), X360Cell(2, 2), X360Cell(4, 2)).forEachIndexed { i, cell ->
+            val g = more.getOrNull(i)
+            add(if (g != null) game("home:g$i", g, cell) else fillers[i](cell))
+        }
+        add(action("home:install", X360Cell(3, 2), install, XdIcons.download) { a.links.onOpenInstallContent() })
     }
 
     // ---- social: who plays (profiles), and the ways to play with others' hardware.
@@ -144,6 +163,14 @@ internal fun x360Pages(
         action("social:phone", X360Cell(2, 1), s(R.string.x360_phone), XdIcons.phone) { a.links.onOpenPhoneController() },
         action("social:test", X360Cell(3, 1), s(R.string.x360_controller_test), XdIcons.gamepad) { a.links.onOpenControllerTest() },
         action("social:controls", X360Cell(2, 2, 2, 1), controls, XdIcons.dpad) { a.links.onOpenControls() },
+        // The fifth column, where the console showed friends: your time played, your most played
+        // game, and the touch controls you play with.
+        action("social:time", X360Cell(4, 0), s(R.string.x360_time_played), XdIcons.clock,
+            detail = formatPlayTime(data.activity.values.sumOf { it.playedMs })) { a.openView(LibraryFilter.Recent, "") },
+        data.games.filter { data.played(it) != null }.maxByOrNull { data.played(it)?.playedMs ?: 0L }?.let { top ->
+            game("social:top", top, X360Cell(4, 1), line = res.getString(R.string.x360_most_played, formatPlayTime(data.played(top)?.playedMs ?: 0L)))
+        } ?: action("social:folders", X360Cell(4, 1), folders, XdIcons.folder) { a.links.onOpenGameFolders() },
+        action("social:touch", X360Cell(4, 2), s(R.string.x360_touch), XdIcons.hand) { a.links.onOpenTouchEditor() },
     )
 
     // ---- games: the most played game, the ways into the whole library, and more games.
@@ -184,6 +211,9 @@ internal fun x360Pages(
         action("apps:data", X360Cell(1, 2), s(R.string.x360_user_data), XdIcons.folder) { a.userData() },
         action("apps:updates", X360Cell(2, 2), s(R.string.x360_app_updates), XdIcons.refresh) { a.links.onOpenUpdates() },
         action("apps:about", X360Cell(3, 2), about, XdIcons.info) { a.links.onOpenAbout() },
+        action("apps:folders", X360Cell(4, 0), folders, XdIcons.folder) { a.links.onOpenGameFolders() },
+        action("apps:phone", X360Cell(4, 1), s(R.string.x360_phone), XdIcons.phone) { a.links.onOpenPhoneController() },
+        action("apps:test", X360Cell(4, 2), s(R.string.x360_controller_test), XdIcons.gamepad) { a.links.onOpenControllerTest() },
     )
 
     // ---- settings: system, preferences, profile… and the way back to the standard interface.
@@ -208,6 +238,10 @@ internal fun x360Pages(
         action("settings:about", X360Cell(2, 2), about, XdIcons.info) { a.links.onOpenAbout() },
         action("settings:sounds", X360Cell(3, 2), s(if (a.soundsOn) R.string.x360_sounds_on else R.string.x360_sounds_off),
             if (a.soundsOn) XdIcons.speaker else XdIcons.mute, sound = X360Sound.TOGGLE) { a.toggleSounds() },
+        action("settings:updates", X360Cell(4, 0), s(R.string.x360_app_updates), XdIcons.refresh) { a.links.onOpenUpdates() },
+        action("settings:controls", X360Cell(4, 1), controls, XdIcons.gamepad) { a.links.onOpenControls() },
+        // The console's own tile for switching it off: here, the app closes.
+        action("settings:off", X360Cell(4, 2), s(R.string.x360_turn_off), XdIcons.power, sound = X360Sound.CLOSE) { a.turnOff() },
     )
 
     return listOf(

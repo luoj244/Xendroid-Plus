@@ -81,6 +81,8 @@ import xendroid.compose.ui.design.XdSwitch
 import xendroid.compose.ui.design.XdText
 import xendroid.compose.ui.design.part
 import xendroid.compose.ui.panel.GuestPanelOption
+import xendroid.compose.ui.design.xdRound
+import xendroid.compose.ui.design.xdRoundCorners
 
 /**
  * Round 2: the way into the menu without a button over the game. A strip along the left edge that a
@@ -213,7 +215,7 @@ fun InGameMenu(
             withFrameNanos { }
             selectedRow.bringIntoView()
         }
-        val shape = if (portrait) RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp) else RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp)
+        val shape = if (portrait) xdRoundCorners(topStart = 22.dp, topEnd = 22.dp) else xdRoundCorners(topEnd = 22.dp, bottomEnd = 22.dp)
         val panel = if (portrait) Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.86f)
         else Modifier.align(Alignment.CenterStart).width(minOf(maxWidth * 0.74f, if (controller) 660.dp else 620.dp)).fillMaxHeight()
         Column(
@@ -249,7 +251,7 @@ fun InGameMenu(
                     XdHint("◀/▶", stringResource(R.string.menu_hint_adjust)),
                     XdHint("LB/RB", stringResource(R.string.menu_hint_categories)),
                     XdHint(if (swap) "A" else "B", stringResource(R.string.xd_close)) { onAction(InGameAction.RESUME) }),
-                    Modifier.clip(RoundedCornerShape(12.dp)), scrim = false)
+                    Modifier.clip(xdRound(12.dp)), scrim = false)
             } else if (!dialog && portrait) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     XdButton(stringResource(R.string.menu_continue), { onAction(InGameAction.RESUME) }, kind = XdButtonKind.PRIMARY,
@@ -267,7 +269,7 @@ private fun Head(model: InGameMenuModel, controller: Boolean, compactActions: Bo
                  onChanges: () -> Unit) {
     val c = Xd.colors
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (model.art != null) AsyncImage(model.art, null, Modifier.size(36.dp, 46.dp).clip(RoundedCornerShape(7.dp)), contentScale = ContentScale.Crop)
+        if (model.art != null) AsyncImage(model.art, null, Modifier.size(36.dp, 46.dp).clip(xdRound(7.dp)), contentScale = ContentScale.Crop)
         Column(Modifier.weight(1f)) {
             Text(model.gameName ?: stringResource(R.string.app_name), style = XdText.h2, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val subtitle = listOfNotNull(
@@ -295,7 +297,7 @@ private fun Head(model: InGameMenuModel, controller: Boolean, compactActions: Bo
 @Composable
 private fun StatusLine(status: List<MenuStat>) {
     val c = Xd.colors
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.05f))
+    Row(Modifier.fillMaxWidth().clip(xdRound(12.dp)).background(Color.White.copy(alpha = 0.05f))
         .horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 7.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
         for (s in status) {
@@ -320,7 +322,7 @@ private fun PageRail(state: InGameMenuState, controller: Boolean, short: Boolean
         if (controller) ButtonGlyph("LB")
         for (page in InGamePage.entries) {
             val selected = page == state.page
-            val shape = RoundedCornerShape(12.dp)
+            val shape = xdRound(12.dp)
             Column(
                 Modifier.fillMaxWidth().clip(shape)
                     .background(if (selected) c.acc.copy(alpha = 0.16f) else Color.Transparent)
@@ -411,7 +413,7 @@ private fun Rows(
 /** Round 2: the HUD as set now, over a dark stand-in for the game, with steady sample figures. */
 @Composable
 private fun HudPreviewBox(preview: HudPreview) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = xdRound(12.dp)
     val sample = remember {
         xendroid.compose.HudSample(fps = 60.0, frameMs = 16.7, submissionsPerSecond = 60.0, cpu = 42f, gpu = 76, ramUsed = 6_600_000_000L,
             ramTotal = 11_500_000_000L, batteryCelsius = 38.5f, socCelsius = 64f,
@@ -459,7 +461,7 @@ private fun MenuRow(
     onSetDone: () -> Unit,
 ) {
     val c = Xd.colors
-    val shape = RoundedCornerShape(12.dp)
+    val shape = xdRound(12.dp)
     val kind = action.kind
     // Pills, chips and the slider take their own taps; the other rows act on a tap anywhere.
     val tappable = kind == RowKind.TOGGLE || kind == RowKind.CYCLE || kind == RowKind.BUTTON
@@ -524,7 +526,7 @@ private fun TitleLine(title: String, value: MenuValue, danger: Boolean, under: B
             Text(title, style = XdText.label, color = if (danger) c.dangerText else c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false))
             if (value.own) Text(stringResource(R.string.menu_tag_game), style = XdText.tiny.copy(fontWeight = FontWeight.Bold), color = c.acc,
-                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(c.acc.copy(alpha = 0.14f)).padding(horizontal = 6.dp, vertical = 2.dp))
+                modifier = Modifier.clip(xdRound(6.dp)).background(c.acc.copy(alpha = 0.14f)).padding(horizontal = 6.dp, vertical = 2.dp))
         }
         if (under) value.text?.let { Text(it, style = XdText.small, color = c.fg3, maxLines = 2, overflow = TextOverflow.Ellipsis) }
     }
@@ -554,7 +556,7 @@ private fun OptionPill(text: String, on: Boolean, check: Boolean, cursor: Boolea
 private fun SavedLine(model: InGameMenuModel, short: Boolean, onOpen: () -> Unit) {
     val c = Xd.colors
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.acc.copy(alpha = 0.1f)).clickable(onClick = onOpen)
+        Modifier.fillMaxWidth().clip(xdRound(10.dp)).background(c.acc.copy(alpha = 0.1f)).clickable(onClick = onOpen)
             .padding(horizontal = 12.dp, vertical = if (short) 5.dp else 7.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
