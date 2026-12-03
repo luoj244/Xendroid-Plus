@@ -1,0 +1,434 @@
+package xendroid.compose.ui.x360
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import coil.compose.AsyncImage
+import xendroid.compose.ui.design.ButtonGlyph
+import xendroid.compose.ui.design.XdIcons
+import xendroid.compose.ui.design.rememberCoverColors
+import xendroid.compose.ui.library.CoverArt
+
+// ---------------------------------------------------------------- background
+
+/** The default theme's backdrop: pale grey, lighter at the top, a soft light from the upper left. */
+@Composable
+internal fun X360Background(modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(X360Colors.bgTop, X360Colors.bgBottom)))
+            .drawBehind {
+                drawRect(
+                    Brush.radialGradient(
+                        listOf(Color.White.copy(alpha = 0.9f), Color.White.copy(alpha = 0f)),
+                        center = Offset(size.width * 0.16f, size.height * 0.02f),
+                        radius = size.maxDimension * 0.7f,
+                    ),
+                )
+                drawRect(Brush.verticalGradient(0.72f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.07f)))
+            },
+    )
+}
+
+// ---------------------------------------------------------------- selection
+
+/**
+ * What every selectable thing on the dashboard does when the selection reaches it: it grows (1.08×)
+ * and lifts on a shadow, a white frame closes around it, a quick flash and a sheen in the upper
+ * corner catch the light. A press sinks it a little. Taps and long presses come through here too.
+ */
+@Composable
+internal fun X360FocusBox(
+    focused: Boolean,
+    m: X360Metrics,
+    spoken: String,
+    onTap: () -> Unit,
+    onLongPress: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    var pressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        when {
+            pressed -> 0.96f
+            focused -> X360_FOCUS_SCALE
+            else -> 1f
+        },
+        tween(if (pressed) 90 else 200, easing = X360Ease), label = "x360-scale",
+    )
+    val lift by animateFloatAsState(if (focused) 1f else 0f, tween(180), label = "x360-lift")
+    val flash = remember { Animatable(0f) }
+    LaunchedEffect(focused) {
+        if (focused) {
+            flash.snapTo(0.42f)
+            flash.animateTo(0f, tween(380, easing = X360Ease))
+        } else flash.snapTo(0f)
+    }
+    val tap by rememberUpdatedState(onTap)
+    val long by rememberUpdatedState(onLongPress)
+    val longPress: ((Offset) -> Unit)? = onLongPress?.let { { _: Offset -> long?.invoke() } }
+    val shadow = with(LocalDensity.current) { m.px(22f).toPx() }
+    Box(
+        modifier
+            .zIndex(if (focused) 2f else 0f)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                shadowElevation = shadow * lift
+            }
+            .pointerInput(onLongPress != null) {
+                detectTapGestures(
+                    onPress = {
+                        pressed = true
+                        tryAwaitRelease()
+                        pressed = false
+                    },
+                    onLongPress = longPress,
+                    onTap = { tap() },
+                )
+            }
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = spoken
+                selected = focused
+                onClick { tap(); true }
+            },
+    ) {
+        Box(Modifier.matchParentSize().clipToBounds(), content = content)
+        Box(
+            Modifier.matchParentSize().drawBehind {
+                if (lift > 0f) {
+                    drawRect(
+                        Brush.linearGradient(
+                            0f to Color.White.copy(alpha = 0.3f * lift),
+                            0.3f to Color.Transparent,
+                            start = Offset.Zero,
+                            end = Offset(size.width, size.height),
+                        ),
+                    )
+                }
+                if (flash.value > 0f) drawRect(Color.White.copy(alpha = flash.value))
+            },
+        )
+        if (lift > 0.01f) Box(Modifier.matchParentSize().border(m.frame, X360Colors.frame.copy(alpha = lift)))
+    }
+}
+
+// ---------------------------------------------------------------- tiles
+
+/** A channel tile at its cell's size, with the selection's look and its touch actions. */
+@Composable
+internal fun X360TileView(
+    spec: X360TileSpec,
+    m: X360Metrics,
+    focused: Boolean,
+    onTap: () -> Unit,
+    onLongPress: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val cell = m.cell(spec.cell)
+    val width = m.w(cell.w)
+    val height = m.h(cell.h)
+    X360FocusBox(focused, m, spec.look.spoken, onTap, onLongPress, modifier.size(width, height)) {
+        when (val look = spec.look) {
+            is X360Look.Action -> ActionBody(look, m, width, height)
+            is X360Look.GameArt -> GameBody(look, m)
+            is X360Look.Avatar -> AvatarBody(look, m)
+            is X360Look.Search -> SearchBody(look, m, width, height)
+            is X360Look.Note -> NoteBody(look, m)
+        }
+    }
+}
+
+@Composable
+private fun ActionBody(look: X360Look.Action, m: X360Metrics, width: Dp, height: Dp) {
+    val pad = m.pad
+    Box(Modifier.fillMaxSize().background(look.color)) {
+        if (look.thumbs.isNotEmpty()) {
+            val thumb = minOf(height * 0.42f, (width - pad * 4) / 3)
+            Row(Modifier.align(Alignment.TopStart).padding(pad), horizontalArrangement = Arrangement.spacedBy(pad / 2)) {
+                for (model in look.thumbs.take(3)) {
+                    AsyncImage(model, null, Modifier.size(thumb).background(Color.Black.copy(alpha = 0.15f)), contentScale = ContentScale.Crop)
+                }
+            }
+        } else {
+            Icon(
+                look.icon, null,
+                Modifier.align(Alignment.Center).offset(y = -(m.labelSize * 0.6f)).size(minOf(width, height) * 0.34f),
+                tint = Color.White,
+            )
+        }
+        Column(Modifier.align(Alignment.BottomStart).padding(start = pad, end = pad, bottom = pad * 0.8f)) {
+            look.detail?.let {
+                Text(it, style = x360Style(m.captionSize), color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(look.label, style = x360Style(m.labelSize), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** A game's art: the cover over its own blurred copy, or the 64 px icon on the cover's colour. */
+@Composable
+private fun GameArtImage(art: CoverArt, modifier: Modifier) {
+    AsyncImage(art.model, null, modifier, contentScale = if (art.smart) ContentScale.Fit else ContentScale.Crop)
+}
+
+@Composable
+private fun GameBody(look: X360Look.GameArt, m: X360Metrics) {
+    val pad = m.pad
+    val colors = rememberCoverColors(look.art.model)
+    val base = colors?.dyn ?: X360Colors.gameBase
+    Box(Modifier.fillMaxSize().background(base)) {
+        if (!look.art.smart) {
+            AsyncImage(look.art.model, null, Modifier.fillMaxSize().blur(m.px(26f)), contentScale = ContentScale.Crop, alpha = 0.6f)
+        } else {
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(lerp(base, Color.White, 0.2f), base))))
+        }
+        val ratio = if (look.art.smart) 1f else 0.75f
+        if (look.big) {
+            Row(Modifier.fillMaxSize().padding(pad), horizontalArrangement = Arrangement.spacedBy(pad * 1.2f)) {
+                Box(Modifier.fillMaxHeight().aspectRatio(ratio, matchHeightConstraintsFirst = true), contentAlignment = Alignment.Center) {
+                    GameArtImage(look.art, if (look.art.smart) Modifier.fillMaxSize(0.8f) else Modifier.fillMaxSize())
+                }
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Bottom) {
+                    Text(look.title, style = x360Style(m.labelSize * 1.55f, FontWeight.Light), color = Color.White,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    look.line?.let {
+                        Text(it, style = x360Style(m.captionSize), color = Color.White.copy(alpha = 0.85f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        } else {
+            Box(
+                Modifier.align(Alignment.Center).fillMaxHeight(if (look.art.smart) 0.5f else 1f)
+                    .aspectRatio(ratio, matchHeightConstraintsFirst = true)
+                    .offset(y = if (look.art.smart) -(m.labelSize * 0.5f) else 0.dp),
+            ) { GameArtImage(look.art, Modifier.fillMaxSize()) }
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.55f)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)))),
+            )
+            Column(Modifier.align(Alignment.BottomStart).padding(start = pad, end = pad, bottom = pad * 0.8f)) {
+                Text(look.title, style = x360Style(m.labelSize), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                look.line?.let {
+                    Text(it, style = x360Style(m.captionSize), color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AvatarBody(look: X360Look.Avatar, m: X360Metrics) {
+    val pad = m.pad
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0f), Color.White.copy(alpha = 0.4f)))))
+        X360Figure(
+            Modifier.align(Alignment.TopCenter).padding(top = pad).fillMaxHeight(0.72f)
+                .aspectRatio(0.5f, matchHeightConstraintsFirst = true),
+        )
+        Column(Modifier.align(Alignment.BottomStart).padding(pad)) {
+            Text(look.name, style = x360Style(m.tagSize * 1.3f, FontWeight.Light), color = X360Colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(look.line, style = x360Style(m.subSize), color = X360Colors.textSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/**
+ * Who plays, as a plain mannequin of rounded shapes standing on a soft shadow. The app has no
+ * avatars of its own; this figure only holds the place the console gave to the player.
+ */
+@Composable
+internal fun X360Figure(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+        val body = Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFC3C8C5)), startY = 0f, endY = h)
+        drawOval(
+            Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.22f), Color.Transparent), center = Offset(cx, h * 0.965f), radius = w * 0.34f),
+            topLeft = Offset(cx - w * 0.34f, h * 0.93f), size = Size(w * 0.68f, h * 0.07f),
+        )
+        drawCircle(body, radius = h * 0.075f, center = Offset(cx, h * 0.12f))
+        drawRoundRect(body, topLeft = Offset(cx - w * 0.2f, h * 0.22f), size = Size(w * 0.4f, h * 0.36f), cornerRadius = CornerRadius(w * 0.12f))
+        drawRoundRect(body, topLeft = Offset(cx - w * 0.33f, h * 0.24f), size = Size(w * 0.1f, h * 0.32f), cornerRadius = CornerRadius(w * 0.05f))
+        drawRoundRect(body, topLeft = Offset(cx + w * 0.23f, h * 0.24f), size = Size(w * 0.1f, h * 0.32f), cornerRadius = CornerRadius(w * 0.05f))
+        drawRoundRect(body, topLeft = Offset(cx - w * 0.16f, h * 0.56f), size = Size(w * 0.14f, h * 0.38f), cornerRadius = CornerRadius(w * 0.07f))
+        drawRoundRect(body, topLeft = Offset(cx + w * 0.02f, h * 0.56f), size = Size(w * 0.14f, h * 0.38f), cornerRadius = CornerRadius(w * 0.07f))
+    }
+}
+
+@Composable
+private fun SearchBody(look: X360Look.Search, m: X360Metrics, width: Dp, height: Dp) {
+    val pad = m.pad
+    Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.94f))) {
+        Row(
+            Modifier.align(Alignment.CenterStart).padding(horizontal = pad * 1.4f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(pad),
+        ) {
+            Icon(XdIcons.search, null, Modifier.size(minOf(width, height) * 0.3f), tint = X360Colors.green)
+            Text(
+                look.query.ifBlank { look.hint },
+                style = x360Style(m.labelSize * 1.35f, FontWeight.Light),
+                color = if (look.query.isBlank()) X360Colors.textSoft else X360Colors.text,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NoteBody(look: X360Look.Note, m: X360Metrics) {
+    Box(Modifier.fillMaxSize().background(X360Colors.panel), contentAlignment = Alignment.Center) {
+        Text(look.text, style = x360Style(m.labelSize * 1.15f, FontWeight.Light), color = X360Colors.textSoft,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(m.pad))
+    }
+}
+
+// ---------------------------------------------------------------- header
+
+/**
+ * The channel names across the top, lowercase: the current one in charcoal, the others in grey,
+ * the current one green while the selection sits on the names. The row follows the current one
+ * when it does not fit (portrait).
+ */
+@Composable
+internal fun X360Tabs(
+    m: X360Metrics,
+    labels: List<String>,
+    current: Int,
+    headerFocused: Boolean,
+    onTab: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scroll = rememberScrollState()
+    val starts = remember { mutableStateMapOf<Int, Int>() }
+    LaunchedEffect(current) {
+        starts[current]?.let { scroll.animateScrollTo(it, tween(X360_CHANNEL_MS, easing = X360Ease)) }
+    }
+    Row(modifier.horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(m.tabSpacing)) {
+        labels.forEachIndexed { i, label ->
+            val color by animateColorAsState(
+                when {
+                    i == current && headerFocused -> X360Colors.green
+                    i == current -> X360Colors.channel
+                    else -> X360Colors.channelIdle
+                },
+                tween(220), label = "x360-tab",
+            )
+            Text(
+                label,
+                style = x360Style(m.tabSize),
+                color = color,
+                maxLines = 1,
+                modifier = Modifier
+                    .onGloballyPositioned { starts[i] = it.positionInParent().x.toInt() }
+                    .pointerInput(i, onTab) { detectTapGestures { onTab(i) } }
+                    .semantics {
+                        role = Role.Tab
+                        selected = i == current
+                    },
+            )
+        }
+    }
+}
+
+/** The player's corner, top right on every channel: their name and a line, then their picture. */
+@Composable
+internal fun X360Profile(m: X360Metrics, name: String, line: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .pointerInput(onClick) { detectTapGestures { onClick() } }
+            .semantics(mergeDescendants = true) { role = Role.Button },
+        horizontalArrangement = Arrangement.spacedBy(m.px(12f)),
+    ) {
+        Column(horizontalAlignment = Alignment.End) {
+            Text(name, style = x360Style(m.tagSize), color = X360Colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(line, style = x360Style(m.subSize), color = X360Colors.textSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Box(
+            Modifier.size(m.picSize).background(Brush.linearGradient(listOf(X360Colors.green, X360Colors.greenDeep))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(XdIcons.user, null, Modifier.size(m.picSize * 0.62f), tint = Color.White)
+        }
+    }
+}
+
+/** Button hints along the bottom of a drilled-in view: the pad's coloured buttons and a word each. */
+@Composable
+internal fun X360Legend(m: X360Metrics, hints: List<Triple<String, String, () -> Unit>>, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(m.px(28f)), verticalAlignment = Alignment.CenterVertically) {
+        for ((button, label, onClick) in hints) {
+            Row(
+                Modifier.pointerInput(button, onClick) { detectTapGestures { onClick() } },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(m.px(8f)),
+            ) {
+                ButtonGlyph(button, size = m.px(26f).coerceAtLeastDp(18.dp))
+                Text(label, style = x360Style(m.subSize), color = X360Colors.text, maxLines = 1)
+            }
+        }
+    }
+}
+
+private fun Dp.coerceAtLeastDp(min: Dp): Dp = if (this < min) min else this

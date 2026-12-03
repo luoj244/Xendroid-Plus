@@ -103,6 +103,8 @@ fun GameLibraryScreen(
     /** About asked for the setup assistant again: it opens at its first step, once ([onAssistantHandled]). */
     assistantRequested: Boolean = false,
     onAssistantHandled: () -> Unit = {},
+    /** The assistant was finished or skipped (the Xbox 360 dashboard takes over again then). */
+    onAssistantClosed: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -288,6 +290,7 @@ fun GameLibraryScreen(
                 FirstRunStore.markDone(context)
                 assistantOpen = false
                 toast.show(context.getString(R.string.xd_fr_done))
+                onAssistantClosed()
             },
             folders = folders,
             gamesFound = found?.size,

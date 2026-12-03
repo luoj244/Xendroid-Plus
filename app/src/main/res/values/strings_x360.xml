@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The Xbox 360 Experience (ui/x360): an optional dashboard after the console's 2012 Metro dashboard.
+         Channel and tile names are lowercase, as the console wrote them. pt-BR in values-pt-rBR. -->
+    <string name="x360_option_title">Xbox 360 Experience</string>
+    <string name="x360_option_sub">The library becomes a recreation of the 2012 console dashboard: channels across the top, tiles, the bumpers and the stick. Game sheets, Settings and every other screen stay as they are.</string>
+    <string name="x360_option_on">The dashboard opens when you go back to the library.</string>
+    <string name="x360_tab_search">search</string>
+    <string name="x360_tab_home">home</string>
+    <string name="x360_tab_social">social</string>
+    <string name="x360_tab_games">games</string>
+    <string name="x360_tab_apps">apps</string>
+    <string name="x360_tab_settings">settings</string>
+    <string name="x360_my_games">my games &amp; apps</string>
+    <string name="x360_pins">my pins</string>
+    <string name="x360_recent">recent</string>
+    <string name="x360_search_games">search games</string>
+    <string name="x360_search_hint">a name or a title id</string>
+    <string name="x360_results_for">results for %1$s</string>
+    <string name="x360_no_match">no games match</string>
+    <string name="x360_see_all">see all</string>
+    <string name="x360_spotlight">spotlight</string>
+    <string name="x360_most_played">most played · %1$s</string>
+    <string name="x360_last_played">last played %1$s</string>
+    <string name="x360_not_played">not played yet</string>
+    <string name="x360_add_games">add games</string>
+    <string name="x360_add_games_sub">choose the folder with your games</string>
+    <string name="x360_looking">looking for games…</string>
+    <string name="x360_retry">try again</string>
+    <string name="x360_game_folders">game folders</string>
+    <string name="x360_install">install content</string>
+    <string name="x360_content">updates &amp; dlc</string>
+    <string name="x360_profiles">profiles</string>
+    <string name="x360_profiles_sub">sign in, switch or create</string>
+    <string name="x360_phone">phone as controller</string>
+    <string name="x360_controller_test">controller test</string>
+    <string name="x360_controls">controls</string>
+    <string name="x360_touch">touch controls</string>
+    <string name="x360_drivers">gpu drivers</string>
+    <string name="x360_diagnostics">diagnostics</string>
+    <string name="x360_compare">compare runs</string>
+    <string name="x360_user_data">user data</string>
+    <string name="x360_app_updates">app updates</string>
+    <string name="x360_about">about</string>
+    <string name="x360_system">system</string>
+    <string name="x360_system_sub">emulation settings for every game</string>
+    <string name="x360_preferences">preferences</string>
+    <string name="x360_profile">profile</string>
+    <string name="x360_language">language</string>
+    <string name="x360_data">data &amp; backup</string>
+    <string name="x360_standard">standard interface</string>
+    <string name="x360_standard_sub">leave the xbox 360 experience</string>
+    <string name="x360_player">player</string>
+    <string name="x360_played">%1$s played</string>
+    <string name="x360_profile_line">%1$s · %2$s</string>
+    <string name="x360_play">play</string>
+    <string name="x360_details">details</string>
+    <string name="x360_pin">pin</string>
+    <string name="x360_unpin">unpin</string>
+    <string name="x360_back">back</string>
+    <string name="x360_pinned">%1$s pinned to home</string>
+    <string name="x360_unpinned">%1$s unpinned</string>
+    <string name="x360_all_games">all games</string>
+    <string name="x360_nothing_here">nothing here yet</string>
+    <plurals name="x360_games">
+        <item quantity="one">%1$d game</item>
+        <item quantity="other">%1$d games</item>
+    </plurals>
+</resources>

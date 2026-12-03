@@ -23,10 +23,13 @@ import xendroid.compose.settings.SettingLevel
 import xendroid.compose.settings.SettingLevelStore
 import xendroid.compose.ui.design.InputModePref
 import xendroid.compose.ui.design.InputModeStore
+import xendroid.compose.ui.design.LocalXdToast
 import xendroid.compose.ui.design.XdSegmented
 import xendroid.compose.ui.design.XdSelect
 import xendroid.compose.ui.design.XdSheetOption
 import xendroid.compose.ui.design.XdStepper
+import xendroid.compose.ui.design.XdSwitch
+import xendroid.compose.ui.x360.X360ExperienceStore
 import xendroid.compose.ui.theme.UiScale
 import xendroid.compose.ui.theme.UiScaleStore
 import xendroid.compose.ui.theme.UiScaling
@@ -53,6 +56,22 @@ fun InputModeOption() {
             InputModePref.TOUCH to stringResource(R.string.xd_app_input_touch),
             InputModePref.CONTROLLER to stringResource(R.string.xd_app_input_controller)), pref,
             { pref = it; InputModeStore.write(context, it) })
+    }
+}
+
+/** The Xbox 360 Experience: the library shown as the console's 2012 dashboard; off by default, kept between sessions. */
+@Composable
+fun X360ExperienceOption() {
+    val context = LocalContext.current
+    val toast = LocalXdToast.current
+    var on by remember { mutableStateOf(X360ExperienceStore.enabled(context)) }
+    val title = stringResource(R.string.x360_option_title)
+    XdSheetOption(title, subtitle = stringResource(R.string.x360_option_sub)) {
+        XdSwitch(on, { enabled ->
+            on = enabled
+            X360ExperienceStore.setEnabled(context, enabled)
+            if (enabled) toast.show(context.getString(R.string.x360_option_on))
+        }, contentDescription = title)
     }
 }
 

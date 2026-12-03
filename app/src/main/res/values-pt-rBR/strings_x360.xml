@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Experiência Xbox 360 (ui/x360): painel opcional inspirado no painel Metro de 2012 do console.
+         Nomes de canais e blocos em minúsculas, como no console. -->
+    <string name="x360_option_title">Experiência Xbox 360</string>
+    <string name="x360_option_sub">A biblioteca vira uma recriação do painel do console de 2012: canais no topo, blocos, LB/RB e o analógico. Fichas dos jogos, Configurações e as outras telas continuam como estão.</string>
+    <string name="x360_option_on">O painel abre quando você voltar à biblioteca.</string>
+    <string name="x360_tab_search">pesquisa</string>
+    <string name="x360_tab_home">início</string>
+    <string name="x360_tab_social">social</string>
+    <string name="x360_tab_games">jogos</string>
+    <string name="x360_tab_apps">aplicativos</string>
+    <string name="x360_tab_settings">configurações</string>
+    <string name="x360_my_games">meus jogos e aplicativos</string>
+    <string name="x360_pins">meus fixados</string>
+    <string name="x360_recent">recentes</string>
+    <string name="x360_search_games">pesquisar jogos</string>
+    <string name="x360_search_hint">um nome ou um title id</string>
+    <string name="x360_results_for">resultados para %1$s</string>
+    <string name="x360_no_match">nenhum jogo encontrado</string>
+    <string name="x360_see_all">ver todos</string>
+    <string name="x360_spotlight">destaque</string>
+    <string name="x360_most_played">mais jogado · %1$s</string>
+    <string name="x360_last_played">jogado %1$s</string>
+    <string name="x360_not_played">ainda não jogado</string>
+    <string name="x360_add_games">adicionar jogos</string>
+    <string name="x360_add_games_sub">escolha a pasta dos seus jogos</string>
+    <string name="x360_looking">procurando jogos…</string>
+    <string name="x360_retry">tentar de novo</string>
+    <string name="x360_game_folders">pastas de jogos</string>
+    <string name="x360_install">instalar conteúdo</string>
+    <string name="x360_content">atualizações e dlc</string>
+    <string name="x360_profiles">perfis</string>
+    <string name="x360_profiles_sub">entrar, trocar ou criar</string>
+    <string name="x360_phone">celular como controle</string>
+    <string name="x360_controller_test">teste do controle</string>
+    <string name="x360_controls">controles</string>
+    <string name="x360_touch">controles de toque</string>
+    <string name="x360_drivers">drivers da gpu</string>
+    <string name="x360_diagnostics">diagnóstico</string>
+    <string name="x360_compare">comparar sessões</string>
+    <string name="x360_user_data">dados do usuário</string>
+    <string name="x360_app_updates">atualizações do app</string>
+    <string name="x360_about">sobre</string>
+    <string name="x360_system">sistema</string>
+    <string name="x360_system_sub">configurações de emulação para todos os jogos</string>
+    <string name="x360_preferences">preferências</string>
+    <string name="x360_profile">perfil</string>
+    <string name="x360_language">idioma</string>
+    <string name="x360_data">dados e backup</string>
+    <string name="x360_standard">interface padrão</string>
+    <string name="x360_standard_sub">sair da experiência xbox 360</string>
+    <string name="x360_player">jogador</string>
+    <string name="x360_played">%1$s jogados</string>
+    <string name="x360_profile_line">%1$s · %2$s</string>
+    <string name="x360_play">jogar</string>
+    <string name="x360_details">detalhes</string>
+    <string name="x360_pin">fixar</string>
+    <string name="x360_unpin">desafixar</string>
+    <string name="x360_back">voltar</string>
+    <string name="x360_pinned">%1$s fixado no início</string>
+    <string name="x360_unpinned">%1$s desafixado</string>
+    <string name="x360_all_games">todos os jogos</string>
+    <string name="x360_nothing_here">nada aqui ainda</string>
+    <plurals name="x360_games">
+        <item quantity="one">%1$d jogo</item>
+        <item quantity="other">%1$d jogos</item>
+    </plurals>
+</resources>
