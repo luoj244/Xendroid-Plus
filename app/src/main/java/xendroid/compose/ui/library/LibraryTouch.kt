@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import xendroid.compose.ui.design.xdBackdrop
 import xendroid.compose.R
 import xendroid.compose.data.Game
 import xendroid.compose.ui.design.BBottomBar
@@ -118,7 +119,7 @@ fun LibraryTouch(
     val pickedCover = remember { FocusRequester() }
     // The key of the chosen game's card while it is composed (it carries pickedCover).
     var pickedKey by remember { mutableStateOf<String?>(null) }
-    BoxWithConstraints(Modifier.fillMaxSize().background(c.bg).firstFocusTo {
+    BoxWithConstraints(Modifier.fillMaxSize().xdBackdrop(c).firstFocusTo {
         val key = pickedKey
         when {
             key != null && gridState.layoutInfo.visibleItemsInfo.any { it.key == key } -> pickedCover

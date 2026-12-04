@@ -37,6 +37,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -55,10 +57,16 @@ fun XdCard(
     val c = Xd.colors
     Column(
         modifier
+            // Metro: a white box with a drop shadow on its panel.
+            .then(if (XdSkin.x360) Modifier.shadow(3.dp, RectangleShape) else Modifier)
             .clip(xdRound(16.dp))
             .background(c.s1)
-            .padding(horizontal = if (tight) 12.dp else 16.dp, vertical = if (tight) 10.dp else 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = if (tight || XdSkin.x360) 12.dp else 16.dp, vertical = when {
+                XdSkin.x360 -> 8.dp
+                tight -> 10.dp
+                else -> 14.dp
+            }),
+        verticalArrangement = Arrangement.spacedBy(if (XdSkin.x360) 6.dp else 10.dp),
     ) {
         if (title != null) XdCardHeader(title, icon, trailing)
         content()
@@ -132,10 +140,15 @@ fun XdListRow(
         Row(
             Modifier
                 .fillMaxWidth()
-                .then(if (c.controller) Modifier.padding(bottom = 6.dp).clip(shape).background(c.s1) else Modifier)
+                .then(if (c.controller) Modifier.padding(bottom = if (XdSkin.x360) 4.dp else 6.dp)
+                    .then(if (XdSkin.x360) Modifier.shadow(2.dp, RectangleShape) else Modifier).clip(shape).background(c.s1) else Modifier)
                 .then(if (onClick != null) Modifier.focusRing(shape).clickable(role = Role.Button, onClick = onClick) else Modifier)
                 .heightIn(min = rowMinHeight())
-                .padding(horizontal = if (c.controller) 12.dp else 4.dp, vertical = if (c.controller) 10.dp else 11.dp),
+                .padding(horizontal = if (c.controller) 12.dp else 4.dp, vertical = when {
+                    XdSkin.x360 -> 5.dp
+                    c.controller -> 10.dp
+                    else -> 11.dp
+                }),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

@@ -70,6 +70,7 @@ import xendroid.compose.ui.design.BadgeTone
 import xendroid.compose.ui.design.LocalXdToast
 import xendroid.compose.ui.design.NoteTone
 import xendroid.compose.ui.design.Xd
+import xendroid.compose.ui.design.XdSkin
 import xendroid.compose.ui.design.XdBadge
 import xendroid.compose.ui.design.XdButton
 import xendroid.compose.ui.design.XdButtonKind
@@ -405,7 +406,7 @@ fun XdSettingRow(
             Modifier.fillMaxWidth().clip(shape)
                 .background(if (changed) c.acc.copy(alpha = 0.08f).compositeOver(c.solid(c.s1)) else c.s1)
                 .then(if (changed) Modifier.border(1.dp, c.acc.copy(alpha = 0.22f), shape) else Modifier)
-                .padding(start = 14.dp, end = 12.dp, top = 11.dp, bottom = 11.dp)
+                .padding(start = 14.dp, end = 12.dp, top = if (XdSkin.x360) 6.dp else 11.dp, bottom = if (XdSkin.x360) 6.dp else 11.dp)
                 .alpha(if (dependency != null) 0.62f else 1f),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -598,7 +599,7 @@ fun XdControllerSettingRow(s: Setting, editing: SettingsEditing, modifier: Modif
         editing.set(s, next)
     }
     Row(
-        modifier.fillMaxWidth().heightIn(min = 54.dp)
+        modifier.fillMaxWidth().heightIn(min = if (XdSkin.x360) 40.dp else 54.dp)
             .onFocusChanged { focused = it.isFocused }
             .clip(shape)
             .background(when {
@@ -623,7 +624,7 @@ fun XdControllerSettingRow(s: Setting, editing: SettingsEditing, modifier: Modif
                 }
             }
             .alpha(if (dependency != null) 0.55f else 1f)
-            .padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 16.dp, end = 10.dp, top = if (XdSkin.x360) 4.dp else 8.dp, bottom = if (XdSkin.x360) 4.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -706,7 +707,7 @@ fun XdResolutionRow(editing: SettingsEditing, compact: Boolean, modifier: Modifi
         val shape = xdRound(13.dp)
         var focused by remember { mutableStateOf(false) }
         Row(
-            modifier.fillMaxWidth().heightIn(min = 54.dp).onFocusChanged { focused = it.isFocused }.clip(shape)
+            modifier.fillMaxWidth().heightIn(min = if (XdSkin.x360) 40.dp else 54.dp).onFocusChanged { focused = it.isFocused }.clip(shape)
                 .background(if (focused) c.acc.copy(alpha = 0.22f) else c.s1)
                 .then(if (focused) Modifier.border(2.dp, c.acc, shape) else Modifier)
                 .onPreviewKeyEvent { e ->
@@ -715,7 +716,7 @@ fun XdResolutionRow(editing: SettingsEditing, compact: Boolean, modifier: Modifi
                     if (d == 0) false else { stepped(x, vx, d, false)?.let(set); true }
                 }
                 .clickable { stepped(x, vx, 1, true)?.let(set) }
-                .padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = 16.dp, end = 10.dp, top = if (XdSkin.x360) 4.dp else 8.dp, bottom = if (XdSkin.x360) 4.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -882,7 +883,7 @@ private fun SettingRows(
         else XdSettingRow(s, editing, state.showDescriptions, s.key in pinned, pin(s), onOpenDrivers = onOpenDrivers, onShowOverriding = onShowOverriding)
     }
     if (!byGroup) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { rows.forEach { one(it) } }
+        Column(verticalArrangement = Arrangement.spacedBy(if (XdSkin.x360) 4.dp else 6.dp)) { rows.forEach { one(it) } }
         return
     }
     Column {
@@ -893,7 +894,7 @@ private fun SettingRows(
                 XdGroupHeader(groupTitle(g), inGroup.size, Modifier.weight(1f))
                 if (onJump != null) XdLink(stringResource(R.string.xd_set_open_tab) + " ›", { onJump(g) }, Modifier.padding(bottom = 6.dp))
             }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { inGroup.forEach { one(it) } }
+            Column(verticalArrangement = Arrangement.spacedBy(if (XdSkin.x360) 4.dp else 6.dp)) { inGroup.forEach { one(it) } }
         }
     }
 }

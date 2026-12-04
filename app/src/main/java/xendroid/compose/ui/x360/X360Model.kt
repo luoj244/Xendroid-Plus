@@ -74,4 +74,9 @@ internal class X360TileSpec(
     val sound: X360Sound = X360Sound.SELECT,
 )
 
-internal class X360Page(val channel: X360Channel, val tiles: List<X360TileSpec>)
+internal class X360Page(
+    val channel: X360Channel,
+    val tiles: List<X360TileSpec>,
+    /** Laid on the bigger grid of four columns by three rows (home). */
+    val wide: Boolean = false,
+)

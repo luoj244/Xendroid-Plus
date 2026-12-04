@@ -179,6 +179,10 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, links: SettingsLin
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 InputModeOption()
                 X360SoundsOption()
+                X360StartupVideoOption()
+                X360SoundPackOption()
+                X360BackgroundOption()
+                X360BackupOption()
                 SettingLevelOption(panel.level) { panel.level = it }
                 MenuButtonsOption()
                 SessionAdviceOption()

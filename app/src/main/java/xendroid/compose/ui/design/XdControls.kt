@@ -552,4 +552,8 @@ fun WithContentColor(color: Color, content: @Composable () -> Unit) =
 
 /** Minimum height of a list row: larger touch targets in controller mode. */
 @Composable
-fun rowMinHeight(): Dp = if (Xd.controller) 54.dp else 44.dp
+fun rowMinHeight(): Dp = when {
+    XdSkin.x360 -> if (Xd.controller) 40.dp else 36.dp
+    Xd.controller -> 54.dp
+    else -> 44.dp
+}

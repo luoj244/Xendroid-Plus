@@ -63,6 +63,7 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import xendroid.compose.ui.design.xdBackdrop
 import xendroid.compose.R
 import xendroid.compose.core.AllFilesAccess
 import xendroid.compose.core.EmulatorRuntime
@@ -143,7 +144,7 @@ fun FirstRunAssistant(
         LaunchedEffect(step, c.controller, windowFocused) {
             if (c.controller) { withFrameNanos { }; runCatching { primary.requestFocus() } }
         }
-        BoxWithConstraints(Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        BoxWithConstraints(Modifier.fillMaxSize().xdBackdrop(c).windowInsetsPadding(WindowInsets.safeDrawing)) {
             val wide = maxWidth > maxHeight
             val body: @Composable (Modifier) -> Unit = { modifier ->
                 Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 32.dp else 20.dp, vertical = 22.dp)) {

@@ -37,6 +37,10 @@ internal object X360Colors {
     /** Placeholders and empty states: a sheet of frosted glass over the background. */
     val panel = Color(0x24FFFFFF)
     val gameBase = Color(0xFF262A28)
+    /** The dashboard's floor: charcoal at the top, grey through the middle, near white at the foot. */
+    val floorTop = xendroid.compose.ui.design.MetroFloorTop
+    val floorMid = xendroid.compose.ui.design.MetroFloorMid
+    val floorBottom = xendroid.compose.ui.design.MetroFloorBottom
 }
 
 /**
@@ -92,14 +96,19 @@ internal class X360Metrics private constructor(
     val canvasY: Dp,
     val canvasW: Dp,
     val canvasH: Dp,
+    /** Home's grid: four bigger columns by three rows, as the 2012 home laid its nine tiles. */
+    val wide: Boolean = false,
 ) {
     /** [v] reference pixels in dp. */
     fun px(v: Float): Dp = (v * unit).dp
 
-    val margin: Dp get() = px(if (portrait) 48f else 130f)
-    val gridTop: Dp get() = px(if (portrait) 236f else 152f)
-    val cellW: Dp get() = px(if (portrait) 201f else 194f)
-    val cellH: Dp get() = px(if (portrait) 151f else 146f)
+    val margin: Dp get() = px(if (portrait) 48f else if (wide) 128f else 130f)
+    val gridTop: Dp get() = px(if (portrait) 236f else if (wide) 128f else 152f)
+    val cellW: Dp get() = px(if (portrait) 201f else if (wide) 234f else 194f)
+    val cellH: Dp get() = px(if (portrait) (if (wide) 196f else 151f) else if (wide) 166f else 146f)
+
+    /** The same picture with home's bigger grid. */
+    fun wide(): X360Metrics = X360Metrics(portrait, unit, canvasX, canvasY, canvasW, canvasH, wide = true)
     val gap: Dp get() = px(10f)
     val tabTop: Dp get() = px(if (portrait) 150f else 84f)
     val tabSize: Dp get() = px(if (portrait) 36f else 29f).coerceAtLeast(17.dp)

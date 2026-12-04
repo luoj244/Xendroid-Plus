@@ -1,0 +1,303 @@
+package xendroid.compose.ui.x360
+
+import android.os.SystemClock
+import android.view.KeyEvent as AndroidKeyEvent
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import xendroid.compose.R
+
+/** The keys' pages: letters and numbers, symbols, accented letters. */
+private enum class KeyPage { LETTERS, SYMBOLS, ACCENTS }
+
+private val PAGES = mapOf(
+    KeyPage.LETTERS to listOf("abcdefg123", "hijklmn456", "opqrstu789", "vwxyz-@_0."),
+    KeyPage.SYMBOLS to listOf("!?\"#$%&'()", "*+,/:;<=>[", "]\\^`{|}~€£", "¥¢§°±×÷¿¡…"),
+    KeyPage.ACCENTS to listOf("àáâãäåæçèé", "êëìíîïñòóô", "õöøùúûüýÿß", "œ¡¿«»ìòùĉŝ"),
+)
+
+private val PANEL = Color(0xFFD5D8D7)
+private val KEY = Color(0xFFF3F4F3)
+private val KEY_EDGE = Color(0xFFB4B8B6)
+private val FOCUS = Color(0xFF5DB12F)
+
+/**
+ * The search box opened: an on-screen keyboard after the 2012 console's (the typed text across
+ * the top with its cursor, the keys in alphabetical order with the numbers beside them, Left /
+ * Symbols / Caps down the left, Right / Accents / Done down the right, Backspace and Space along
+ * the foot). The pad's shortcuts work as they did: X backspace, Y space, LB / RB move the cursor,
+ * LT symbols, RT accents, the left stick's click caps, Start done, B closes. A keyboard plugged
+ * in types too, and the results change behind it as you type.
+ */
+@Composable
+internal fun X360Keyboard(query: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
+    var cursor by remember { mutableIntStateOf(query.length) }
+    var page by remember { mutableStateOf(KeyPage.LETTERS) }
+    var caps by remember { mutableStateOf(false) }
+    val first = remember { FocusRequester() }
+    // The A press that opened the keyboard must not also press its first key: a confirm key
+    // counts only once it has gone down while the keyboard was open.
+    val openedAt = remember { SystemClock.uptimeMillis() }
+    val confirmDown = remember { BooleanArray(1) }
+    BackHandler { onClose() }
+
+    fun set(text: String, at: Int) {
+        cursor = at.coerceIn(0, text.length)
+        if (text != query) onQuery(text)
+    }
+    fun type(s: String) {
+        val c = cursor.coerceIn(0, query.length)
+        if (query.length + s.length > 80) return
+        set(query.substring(0, c) + s + query.substring(c), c + s.length)
+    }
+    fun backspace() {
+        val c = cursor.coerceIn(0, query.length)
+        if (c > 0) set(query.removeRange(c - 1, c), c - 1)
+    }
+    fun move(by: Int) { cursor = (cursor + by).coerceIn(0, query.length) }
+    fun flip(to: KeyPage) { page = if (page == to) KeyPage.LETTERS else to }
+
+    Box(
+        Modifier.fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.45f))
+            .pointerInput(Unit) { detectTapGestures { onClose() } }
+            .onPreviewKeyEvent { e ->
+                val native = e.nativeKeyEvent
+                if (native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_CENTER || native.keyCode == AndroidKeyEvent.KEYCODE_BUTTON_A ||
+                    native.keyCode == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER) {
+                    return@onPreviewKeyEvent when (e.type) {
+                        KeyEventType.KeyDown -> {
+                            // Still the press that opened it (held, or arriving just after): swallowed.
+                            if (native.repeatCount > 0 && !confirmDown[0]) true
+                            else if (native.repeatCount == 0 && SystemClock.uptimeMillis() - openedAt < 250) true
+                            else { confirmDown[0] = true; false }
+                        }
+                        KeyEventType.KeyUp -> if (!confirmDown[0]) true else { confirmDown[0] = false; false }
+                        else -> false
+                    }
+                }
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (native.keyCode) {
+                    AndroidKeyEvent.KEYCODE_BUTTON_X, AndroidKeyEvent.KEYCODE_DEL -> { backspace(); true }
+                    AndroidKeyEvent.KEYCODE_BUTTON_Y -> { type(" "); true }
+                    AndroidKeyEvent.KEYCODE_BUTTON_L1, AndroidKeyEvent.KEYCODE_MOVE_HOME -> { move(-1); true }
+                    AndroidKeyEvent.KEYCODE_BUTTON_R1, AndroidKeyEvent.KEYCODE_MOVE_END -> { move(1); true }
+                    AndroidKeyEvent.KEYCODE_BUTTON_L2 -> { if (native.repeatCount == 0) flip(KeyPage.SYMBOLS); true }
+                    AndroidKeyEvent.KEYCODE_BUTTON_R2 -> { if (native.repeatCount == 0) flip(KeyPage.ACCENTS); true }
+                    AndroidKeyEvent.KEYCODE_BUTTON_THUMBL -> { if (native.repeatCount == 0) caps = !caps; true }
+                    AndroidKeyEvent.KEYCODE_BUTTON_START, AndroidKeyEvent.KEYCODE_ENTER -> { onClose(); true }
+                    else -> {
+                        // A keyboard plugged in: its printable keys type.
+                        val ch = native.unicodeChar
+                        if (ch != 0 && !Character.isISOControl(ch) && !native.isCtrlPressed) {
+                            type(String(Character.toChars(ch))); true
+                        } else false
+                    }
+                }
+            },
+    ) {
+        BoxWithConstraints(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .pointerInput(Unit) { detectTapGestures { } },
+        ) {
+            // Sized from the screen: five rows of keys under the text, as tall as fits.
+            val keyH = minOf(maxWidth * 0.045f, maxHeight * 0.1f).coerceIn(30.dp, 56.dp)
+            Column(Modifier.fillMaxWidth()) {
+                // The header: what is being typed for, on the dashboard's charcoal.
+                Column(
+                    Modifier.fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color(0xFF3B4140), Color(0xFF5E6361))))
+                        .padding(horizontal = 28.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(stringResource(R.string.x360_kb_prompt), style = x360Style(keyH * 0.36f), color = X360Colors.text)
+                    TypedText(query, cursor, keyH)
+                }
+                // The keys.
+                Row(
+                    Modifier.fillMaxWidth().background(PANEL).padding(horizontal = 18.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val sideH = (keyH * 5 + 6.dp * 4 - 6.dp * 2) / 3
+                    Column(Modifier.weight(1.6f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SideKey(stringResource(R.string.x360_kb_left), "LB", sideH) { move(-1) }
+                        SideKey(stringResource(if (page == KeyPage.SYMBOLS) R.string.x360_kb_letters else R.string.x360_kb_symbols), "LT", sideH,
+                            on = page == KeyPage.SYMBOLS) { flip(KeyPage.SYMBOLS) }
+                        SideKey(stringResource(R.string.x360_kb_caps), "L3", sideH, on = caps) { caps = !caps }
+                    }
+                    Column(Modifier.weight(10f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PAGES.getValue(page).forEachIndexed { r, row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                row.forEachIndexed { i, base ->
+                                    val ch = if (caps) base.uppercase() else base.toString()
+                                    CharKey(ch, keyH, Modifier.weight(1f).then(if (r == 0 && i == 0) Modifier.focusRequester(first) else Modifier)) { type(ch) }
+                                }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            WideKey(stringResource(R.string.x360_kb_backspace), "X", Color(0xFF2E6FD8), keyH, Modifier.weight(1f)) { backspace() }
+                            WideKey(stringResource(R.string.x360_kb_space), "Y", Color(0xFFE5B620), keyH, Modifier.weight(1f)) { type(" ") }
+                        }
+                    }
+                    Column(Modifier.weight(1.6f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SideKey(stringResource(R.string.x360_kb_right), "RB", sideH) { move(1) }
+                        SideKey(stringResource(R.string.x360_kb_accents), "RT", sideH, on = page == KeyPage.ACCENTS) { flip(KeyPage.ACCENTS) }
+                        SideKey(stringResource(R.string.x360_kb_done), "▶", sideH, done = true) { onClose() }
+                    }
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+}
+
+/** What has been typed, on a white field with a green edge, and the cursor where it stands. */
+@Composable
+private fun TypedText(text: String, cursor: Int, keyH: Dp) {
+    val c = cursor.coerceIn(0, text.length)
+    val style = x360Style(keyH * 0.5f, FontWeight.Light)
+    val scroll = rememberScrollState()
+    LaunchedEffect(text, c) { scroll.scrollTo(scroll.maxValue) }
+    Row(
+        Modifier.fillMaxWidth().height(keyH * 1.1f).background(Color.White),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(6.dp).fillMaxHeight().background(X360Colors.green))
+        Row(
+            Modifier.weight(1f).padding(horizontal = 12.dp).horizontalScroll(scroll),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text.substring(0, c), style = style, color = X360Colors.ink, maxLines = 1, softWrap = false)
+            Box(Modifier.width(2.dp).height(keyH * 0.62f).background(X360Colors.green))
+            Text(text.substring(c), style = style, color = X360Colors.ink, maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+/** A key's look: white with a grey edge, green with white words while it has the selection. */
+private fun keyLook(focused: Boolean, on: Boolean = false, done: Boolean = false): Pair<Color, Color> = when {
+    focused -> FOCUS to Color.White
+    done -> Color(0xFF4C9A2A) to Color.White
+    on -> Color(0xFFDDEFD2) to X360Colors.ink
+    else -> KEY to X360Colors.ink
+}
+
+@Composable
+private fun CharKey(ch: String, h: Dp, modifier: Modifier, onPress: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val (bg, fg) = keyLook(focused)
+    Box(
+        modifier.height(h).border(1.dp, if (focused) FOCUS else KEY_EDGE).background(bg)
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onPress),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(ch, style = x360Style(h * 0.42f), color = fg, textAlign = TextAlign.Center)
+    }
+}
+
+/** Backspace and Space: a wide key with the pad button that does the same. */
+@Composable
+private fun WideKey(label: String, button: String, buttonColor: Color, h: Dp, modifier: Modifier, onPress: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val (bg, fg) = keyLook(focused)
+    Row(
+        modifier.height(h).border(1.dp, if (focused) FOCUS else KEY_EDGE).background(bg)
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onPress)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        PadButton(button, buttonColor, h * 0.5f)
+        Text(label, style = x360Style(h * 0.36f), color = fg, maxLines = 1)
+    }
+}
+
+/** Left, Symbols, Caps, Right, Accents and Done: taller keys down the sides, their pad button above the name. */
+@Composable
+private fun ColumnScope.SideKey(
+    label: String,
+    button: String,
+    h: Dp,
+    on: Boolean = false,
+    done: Boolean = false,
+    onPress: () -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val (bg, fg) = keyLook(focused, on, done)
+    Column(
+        Modifier.fillMaxWidth().height(h).border(1.dp, if (focused) FOCUS else KEY_EDGE).background(bg)
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onPress)
+            .padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+    ) {
+        PadButton(button, if (focused || done) Color.White else Color(0xFF2C2E2D), h * 0.3f, ink = focused || done)
+        Text(label, style = x360Style(h * 0.22f), color = fg, maxLines = 1, textAlign = TextAlign.Center)
+    }
+}
+
+/** A pad button's mark: a coloured circle for a face button, a small dark plate for the others. */
+@Composable
+private fun PadButton(name: String, color: Color, size: Dp, ink: Boolean = false) {
+    val round = name.length == 1 && name != "▶"
+    val text = if (ink) X360Colors.ink else Color.White
+    Box(
+        Modifier.height(size).then(if (round) Modifier.width(size) else Modifier)
+            .clip(if (round) CircleShape else RoundedCornerShape(size * 0.3f))
+            .background(color)
+            .padding(horizontal = if (round) 0.dp else size * 0.25f),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(name, style = x360Style(size * 0.5f, FontWeight.Bold), color = if (round) Color.White else text, maxLines = 1)
+    }
+}

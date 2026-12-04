@@ -180,6 +180,16 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     var viewQuery by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
     var editing by rememberSaveable { mutableStateOf(false) }
+    // The Guide (Back + Start, the Xbox / Home button, or the player in the corner).
+    var guideOpen by remember { mutableStateOf(false) }
+    // The tile being customized (its own picture and name): X or a long press on an app's tile.
+    var customizing by remember { mutableStateOf<X360TileSpec?>(null) }
+    // The game whose options are open (X, or a long press, on a game).
+    var gameMenu by remember { mutableStateOf<Game?>(null) }
+    // The game whose box art is being picked from what was found online.
+    var artPicker by remember { mutableStateOf<Game?>(null) }
+    // Box art being looked up for the whole library.
+    var findingAll by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val pagePos = remember { Animatable(channel.toFloat()) }
     val soundsOn = rememberX360Sounds()
@@ -198,7 +208,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     }
     val pageActions = X360PageActions(
         play = { actions.play(it) },
-        details = { links.onOpenGame(it) },
+        details = { gameMenu = it },
         pin = { g ->
             val was = data.favorite(g)
             sound(if (was) X360Sound.UNPIN else X360Sound.PIN)
@@ -233,18 +243,61 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     val profileName = gamertag ?: stringResource(R.string.x360_player)
     val profileLine = x360ProfileLine(context.resources, data)
     val tabLabels = X360Channel.entries.map { stringResource(it.label) }
+    val guideTabs = x360GuideTabs(
+        data = data,
+        soundsOn = soundsOn,
+        actions = pageActions,
+        home = { headerFocused = false; goTo(X360Channel.HOME.ordinal) },
+        findAllArt = {
+            if (!findingAll) {
+                findingAll = true
+                toast.show(context.getString(R.string.x360_boxart_all_start))
+                scope.launch {
+                    val (found, of) = viewModel.findAllBoxArt(games)
+                    findingAll = false
+                    toast.show(context.getString(R.string.x360_boxart_all_done, found, of))
+                }
+            }
+        },
+    )
+    fun openGuide() {
+        if (guideOpen || booting || editing) return
+        sound(X360Sound.OPEN)
+        guideOpen = true
+    }
+    // Back + Start held together, as the guide's chord on pads without a guide button.
+    val held = remember { HashSet<Int>() }
 
     ConsoleImmersive()
     // B goes back to home (from another channel, or from the channel names); on home the app's
     // own "press again to leave" stays.
-    BackHandler(enabled = view == null && !editing && !booting && (headerFocused || channel != X360Channel.HOME.ordinal)) {
+    BackHandler(enabled = view == null && !editing && !booting && !guideOpen && (headerFocused || channel != X360Channel.HOME.ordinal)) {
         sound(X360Sound.BACK)
         headerFocused = false
         goTo(X360Channel.HOME.ordinal)
     }
 
     CompositionLocalProvider(LocalX360Sound provides sound) {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+            val code = e.nativeKeyEvent.keyCode
+            when (code) {
+                AndroidKeyEvent.KEYCODE_BUTTON_SELECT, AndroidKeyEvent.KEYCODE_BUTTON_START -> {
+                    if (e.type == KeyEventType.KeyDown) {
+                        held += code
+                        if (AndroidKeyEvent.KEYCODE_BUTTON_SELECT in held && AndroidKeyEvent.KEYCODE_BUTTON_START in held &&
+                            e.nativeKeyEvent.repeatCount == 0) {
+                            if (guideOpen) { sound(X360Sound.CLOSE); guideOpen = false } else openGuide()
+                            return@onPreviewKeyEvent true
+                        }
+                    } else if (e.type == KeyEventType.KeyUp) held -= code
+                    false
+                }
+                AndroidKeyEvent.KEYCODE_BUTTON_MODE -> {
+                    if (!guideOpen && e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) { openGuide(); true } else false
+                }
+                else -> false
+            }
+        }) {
             X360Background()
             BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
                 val m = remember(maxWidth, maxHeight) { X360Metrics.of(maxWidth, maxHeight) }
@@ -274,10 +327,13 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                             entry = entry,
                             profileName = profileName,
                             profileLine = profileLine,
-                            paused = editing || booting,
+                            paused = editing || booting || guideOpen || customizing != null || gameMenu != null || artPicker != null,
                             onChannel = goTo,
                             onHeaderFocused = { headerFocused = it },
-                            onProfile = links.onOpenProfiles,
+                            onProfile = { openGuide() },
+                            onCustomize = { spec ->
+                                if (spec.look is X360Look.Action) { sound(X360Sound.OPEN); customizing = spec }
+                            },
                         )
                     } else {
                         X360GamesView(
@@ -296,14 +352,41 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                         )
                     }
                 }
+                if (guideOpen) X360Guide(m, profileName, profileLine, guideTabs, onClose = { guideOpen = false })
             }
-            if (editing) X360SearchEditor(query, { typed ->
+            if (editing) X360Keyboard(query, { typed ->
                 sound(X360Sound.KEY)
                 query = typed
             }, onClose = {
                 sound(X360Sound.CLOSE)
                 editing = false
             })
+            gameMenu?.let { g ->
+                X360GameSheet(
+                    game = g,
+                    pinned = data.favorite(g),
+                    onPlay = { sound(X360Sound.LAUNCH); actions.play(g) },
+                    onDetails = { links.onOpenGame(g) },
+                    onPin = { pageActions.pin(g) },
+                    onArt = { artPicker = g },
+                    onDismiss = { gameMenu = null },
+                )
+            }
+            artPicker?.let { g ->
+                X360GameArt(
+                    game = g,
+                    boxArt = remember(g.identityKey, coverRevision) {
+                        if (viewModel.hasCustomCover(g)) viewModel.iconFileOrFallback(g) else null
+                    },
+                    useBoxArt = { viewModel.useBoxArt(g, it) },
+                    onBoxArtFile = { actions.pickCover(g) },
+                    onClearBoxArt = { actions.ownIcon(g) },
+                    onDismiss = { artPicker = null },
+                )
+            }
+            customizing?.let { spec ->
+                X360TileSheet(spec, onDismiss = { sound(X360Sound.CLOSE); customizing = null })
+            }
             if (actions.preparing) {
                 CircularProgressIndicator(Modifier.align(Alignment.BottomEnd).padding(28.dp).size(30.dp), color = X360Colors.green, strokeWidth = 3.dp)
             }
@@ -334,6 +417,8 @@ private fun X360Channels(
     onChannel: (Int) -> Unit,
     onHeaderFocused: (Boolean) -> Unit,
     onProfile: () -> Unit,
+    /** X or a long press on a tile without details: its own picture and name. */
+    onCustomize: (X360TileSpec) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -357,6 +442,8 @@ private fun X360Channels(
     val currentSpec = current?.let { page -> focusKey(page)?.let { k -> page.tiles.firstOrNull { it.key == k } } }
 
     fun cells(page: X360Page) = page.tiles.map { m.cell(it.cell) }
+    // Home's bigger grid.
+    val wideM = remember(m) { m.wide() }
 
     fun move(dir: X360Dir) {
         val page = current ?: return
@@ -424,7 +511,11 @@ private fun X360Channels(
         return when (padButtonOf(e)) {
             PadButton.LB -> { if (channel > 0) onChannel(channel - 1) else sound(X360Sound.EDGE); true }
             PadButton.RB -> { if (channel < pages.lastIndex) onChannel(channel + 1) else sound(X360Sound.EDGE); true }
-            PadButton.X -> currentSpec?.onDetails?.let { sound(X360Sound.OPEN); it(); true } ?: false
+            PadButton.X -> currentSpec?.let { spec ->
+                val details = spec.onDetails
+                if (details != null) { sound(X360Sound.OPEN); details() } else onCustomize(spec)
+                true
+            } ?: false
             PadButton.Y -> currentSpec?.onPin?.let { it(); true } ?: false
             else -> false
         }
@@ -480,17 +571,21 @@ private fun X360Channels(
             val selected = focusKey(page)
             key(page.channel) {
                 Box(Modifier.fillMaxSize().graphicsLayer { translationX = (i - position.value) * pageWidthPx }) {
+                    val pm = if (page.wide) wideM else m
                     for (spec in page.tiles) {
-                        val cell = m.cell(spec.cell)
+                        val cell = pm.cell(spec.cell)
                         key(spec.key) {
                             X360TileView(
                                 spec = spec,
-                                m = m,
+                                m = pm,
                                 focused = i == channel && !headerFocused && spec.key == selected,
                                 onTap = { tap(i, page, spec) },
-                                onLongPress = spec.onDetails?.let { details -> { picks[page.channel] = spec.key; details() } },
+                                onLongPress = {
+                                    picks[page.channel] = spec.key
+                                    spec.onDetails?.invoke() ?: onCustomize(spec)
+                                },
                                 modifier = Modifier
-                                    .offset(m.x(cell.col), m.y(cell.row))
+                                    .offset(pm.x(cell.col), pm.y(cell.row))
                                     .graphicsLayer {
                                         // Columns trail a little while a channel slides, and fly in at first.
                                         val delta = i - position.value
@@ -516,49 +611,6 @@ private fun X360Channels(
         )
     }
     LaunchedEffect(paused) { if (!paused) runCatching { focus.requestFocus() } }
-}
-
-/** The search box opened: the keyboard, and the results already changing behind it. */
-@Composable
-private fun X360SearchEditor(query: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
-    val focus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    BackHandler { onClose() }
-    Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)).pointerInput(Unit) { detectTapGestures { onClose() } },
-    ) {
-        Row(
-            Modifier.align(Alignment.TopCenter).fillMaxWidth(0.9f).padding(top = 28.dp)
-                .background(Color.White)
-                .pointerInput(Unit) { detectTapGestures { } }
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Icon(XdIcons.search, null, Modifier.size(26.dp), tint = X360Colors.green)
-            val style = x360Style(24.dp, FontWeight.Light)
-            BasicTextField(
-                value = query,
-                onValueChange = onQuery,
-                singleLine = true,
-                textStyle = style.copy(color = X360Colors.ink),
-                cursorBrush = SolidColor(X360Colors.green),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onClose() }, onDone = { onClose() }),
-                modifier = Modifier.weight(1f).focusRequester(focus),
-                decorationBox = { inner ->
-                    Box {
-                        if (query.isEmpty()) Text(stringResource(R.string.x360_search_hint), style = style, color = X360Colors.inkSoft, maxLines = 1)
-                        inner()
-                    }
-                },
-            )
-        }
-    }
-    LaunchedEffect(Unit) {
-        runCatching { focus.requestFocus() }
-        keyboard?.show()
-    }
 }
 
 /**

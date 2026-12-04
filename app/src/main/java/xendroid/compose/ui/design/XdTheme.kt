@@ -14,6 +14,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.background
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -50,8 +55,18 @@ fun xdRoundCorners(topStart: Dp = 0.dp, topEnd: Dp = 0.dp, bottomEnd: Dp = 0.dp,
     if (XdSkin.x360) RectangleShape
     else RoundedCornerShape(topStart = topStart, topEnd = topEnd, bottomEnd = bottomEnd, bottomStart = bottomStart)
 
-/** The Xbox 360 Experience's backdrop behind every screen: the dashboard's dark grey, lighter at the top. */
-val MetroBackdrop: Brush = Brush.verticalGradient(listOf(Color(0xFF303433), Color(0xFF1F2221), Color(0xFF121413)))
+/**
+ * The Xbox 360 Experience's backdrop behind every screen, the dashboard's floor: charcoal at the
+ * top, grey through the middle, near white low down, and a short dark shade along the very foot
+ * so white words there stay readable.
+ */
+val MetroFloorTop = Color(0xFF2A2D2C)
+val MetroFloorMid = Color(0xFF5E6361)
+val MetroFloorBottom = Color(0xFFEDEFEE)
+val MetroFloorFoot = Color(0xFF2E3231)
+val MetroBackdrop: Brush = Brush.verticalGradient(
+    0f to MetroFloorTop, 0.42f to MetroFloorMid, 0.7f to MetroFloorBottom, 1f to MetroFloorFoot,
+)
 
 /**
  * The redesign's tokens (docs/ui-redesign/bc): one dark set of colours for touch (B) and a
@@ -123,10 +138,9 @@ data class XdColors(
             fg = Color(0xFFF2F4F3), fg2 = Color(0xFFC6CBC9), fg3 = Color(0xFF8F9593),
             acc = Color(0xFF4A9E28), onAcc = Color.White, dyn = Color(0xFF2E3231), controller = false,
         )
-        val MetroController = MetroTouch.copy(
-            s1 = Color(0x14FFFFFF), s2 = Color(0x1FFFFFFF), s3 = Color(0x2EFFFFFF), s4 = Color(0x40FFFFFF),
-            sheet = Color(0xFF262A29), controller = true,
-        )
+        // Solid surfaces, not see-through: the floor runs to near white at the foot, and the
+        // words on them stay white.
+        val MetroController = MetroTouch.copy(sheet = Color(0xFF262A29), controller = true)
 
         fun of(mode: InputMode) = if (mode == InputMode.CONTROLLER) Controller else Touch
 
@@ -339,6 +353,59 @@ fun XdTheme(mode: InputMode, colors: XdColors? = null, content: @Composable () -
     val scheme = remember(c) { scheme(c) }
     CompositionLocalProvider(LocalXd provides c, LocalInputMode provides mode) {
         MaterialTheme(colorScheme = scheme, typography = currentTypography, content = content)
+    }
+}
+
+/**
+ * The Xbox 360 Experience's panels, as the 2012 console's settings stood on its backdrop: a
+ * light box with a drop shadow, white boxes in it, dark words. Everything drawn inside takes
+ * these tokens; outside the panel (the page's name on the backdrop) the experience's own stay.
+ */
+fun XdColors.metroPanel(): XdColors = copy(
+    bg = Color(0xFFECEEED), s1 = Color.White, s2 = Color(0xFFF3F4F3), s3 = Color(0xFFE2E5E3), s4 = Color(0xFFD3D7D5),
+    sheet = Color(0xFFF3F4F3), line = Color(0x1F000000), line2 = Color(0x38000000),
+    fg = Color(0xFF1E2120), fg2 = Color(0xFF474C4A), fg3 = Color(0xFF747A77),
+    acc = Color(0xFF4A9E28), onAcc = Color.White, dyn = Color(0xFFE2E5E3),
+)
+
+/**
+ * The grey right-hand side of a Metro panel (what the chosen line holds), as the console's was:
+ * a darker grey with white words, its rows lighter grey boxes.
+ */
+val MetroGreyPane = Color(0xFF5C6160)
+
+fun XdColors.metroGreyPane(): XdColors = copy(
+    bg = MetroGreyPane, s1 = Color(0xFF6E7371), s2 = Color(0xFF787D7B), s3 = Color(0xFF838886), s4 = Color(0xFF8E9391),
+    sheet = Color(0xFF2A2E2D), line = Color(0x29FFFFFF), line2 = Color(0x47FFFFFF),
+    fg = Color.White, fg2 = Color(0xFFE6E9E7), fg3 = Color(0xFFCDD1CF),
+    acc = Color(0xFF5DB12F), onAcc = Color.White, dyn = MetroGreyPane,
+)
+
+/** [content] in a Metro panel's tokens (only in the Xbox 360 Experience). */
+@Composable
+fun XdMetroPanelColors(grey: Boolean = false, content: @Composable () -> Unit) {
+    if (!XdSkin.x360) { content(); return }
+    val base = LocalXd.current
+    val c = remember(base, grey) { if (grey) base.metroPanel().metroGreyPane() else base.metroPanel() }
+    val scheme = remember(c) { scheme(c) }
+    CompositionLocalProvider(LocalXd provides c) {
+        MaterialTheme(colorScheme = scheme, typography = currentTypography, content = content)
+    }
+}
+
+/**
+ * A Metro panel (the Xbox 360 Experience): its light box with a drop shadow, and its tokens for
+ * what is inside. In the standard look, just a box.
+ */
+@Composable
+fun XdPanel(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    if (!XdSkin.x360) { Box(modifier, content = content); return }
+    XdMetroPanelColors {
+        Box(
+            modifier.shadow(14.dp, RectangleShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+                .background(Color(0xFFECEEED)),
+            content = content,
+        )
     }
 }
 

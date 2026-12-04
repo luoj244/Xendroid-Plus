@@ -715,6 +715,57 @@ class GameLibraryViewModel(
         }
     }
 
+    /**
+     * Looks the box art of [game] up online by its Title ID ([BoxArtScraper]) and keeps it as its
+     * cover, as a picked image would be (the game's own icon can be had back the same way).
+     */
+    /** Makes the picked cover [choice] the cover of [game] (its front, when it's a whole case). */
+    suspend fun useBoxArt(game: Game, choice: xendroid.compose.data.BoxArtScraper.Candidate): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val title = requireNotNull(CoverStore.normalize(game.titleId)) { appContext.getString(xendroid.compose.R.string.x360_boxart_no_id) }
+            val png = xendroid.compose.data.BoxArtScraper.download(choice)
+                ?: error(appContext.getString(xendroid.compose.R.string.x360_boxart_failed))
+            covers.setCustom(title, png)
+            _coverRevision.update { it + 1 }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w("GameLibrary", "Saving box art failed", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun findBoxArt(game: Game): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val title = requireNotNull(CoverStore.normalize(game.titleId)) { appContext.getString(xendroid.compose.R.string.x360_boxart_no_id) }
+            val png = xendroid.compose.data.BoxArtScraper.find(title)
+                ?: error(appContext.getString(xendroid.compose.R.string.x360_boxart_none))
+            covers.setCustom(title, png)
+            _coverRevision.update { it + 1 }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w("GameLibrary", "Finding box art failed", e)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Box art for every game of [games] without a cover of the player's yet, one title at a time
+     * (a set's discs share one). [onProgress] hears (done, of); returns how many were found and
+     * how many were looked for.
+     */
+    suspend fun findAllBoxArt(games: List<Game>, onProgress: (Int, Int) -> Unit = { _, _ -> }): Pair<Int, Int> {
+        val titles = games.filter { CoverStore.normalize(it.titleId) != null && !hasCustomCover(it) }
+            .distinctBy { CoverStore.normalize(it.titleId) }
+        var found = 0
+        titles.forEachIndexed { i, g ->
+            if (findBoxArt(g).isSuccess) found++
+            onProgress(i + 1, titles.size)
+        }
+        return found to titles.size
+    }
+
     suspend fun clearCustomCover(game: Game) {
         withContext(Dispatchers.IO) {
             runCatching { covers.clearCustom(game.titleId) }

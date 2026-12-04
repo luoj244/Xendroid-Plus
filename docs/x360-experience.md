@@ -66,8 +66,8 @@ the game sheet, profiles, content, controls, drivers, dialogs and the in-game me
 
 | Channel | Tiles |
 | --- | --- |
-| search | The search box (name or Title ID) and the matching games; before typing, your games |
-| home | Last played game, my pins (favorites), recent, a big spotlight, my games & apps, three more games, updates & DLC |
+| search | A dark search bar across the whole width, as Bing's was (name or Title ID); the matching games under it once you type. Its keyboard follows the console's: the text on top, a–z with the numbers beside them, Left / Symbols / Caps and Right / Accents / Done down the sides, Backspace and Space at the foot; X backspace, Y space, LB / RB move the cursor, LT symbols, RT accents, L3 caps, Start done, B closes |
+| home | Continue (plays the last game you played), my pins, recent, the game you were playing big in the middle, and five more games or the app's own tiles |
 | social | Who plays (profiles), sign in/switch/create, phone as controller, controller test, controls, time played, most played game, touch controls |
 | games | Most played game, search, my games & apps, pins, recent, a collection (or game folders), install content, updates & DLC, three more games |
 | apps | Updates & DLC, install content, GPU drivers, controls, touch controls, diagnostics, compare runs, user data, app updates, about, game folders, phone as controller, controller test |
@@ -79,6 +79,72 @@ left (all games, pins, recent, each collection). Games start through the library
 the existing game sheet. Every other tile opens the app's existing screen, and Back returns to the
 dashboard. The setup assistant still runs in the standard library (first run, or from About) and
 the dashboard comes back when it closes.
+
+## Your own startup and sounds
+
+Settings → Interface has two options for making the experience your own; neither ships any files.
+
+- **Xbox 360 Experience startup**: choose a video (MP4 or WebM, up to 200 MB) and it plays instead
+  of the built-in animation each time the dashboard opens, with its own sound. Any button or a tap
+  skips it; a video Android cannot play falls back to the built-in animation. **Use built-in**
+  goes back to it. **Startup video loudness** plays it louder than the file (+6 dB by default, up
+  to +12 dB), since video players often raise loudness and a plain one sounds quiet beside them.
+- **Xbox 360 Experience sound pack**: choose a folder of WAV, OGG or MP3 files (up to 2 MB each,
+  short is best) named after the moments they replace. Case, spaces, dashes and underscores in the
+  names do not matter, and any moment left out keeps its built-in sound. A file that will not load
+  plays the built-in sound instead. Your files play at their own volume. **Edit sounds** opens a
+  numbered list of every sound, where each can be heard, given a file of its own (WAV, OGG or MP3)
+  or put back to the built-in one, without a folder.
+
+| File name | Moment |
+| --- | --- |
+| `move` | Moving between tiles |
+| `header` | Reaching the channel names |
+| `edge` | Nothing further that way |
+| `channel_next`, `channel_prev` | Changing channel right / left |
+| `select` | Opening a tile |
+| `back` | Going back to home |
+| `open`, `close` | Opening / closing a panel or the keyboard |
+| `pin`, `unpin` | Pinning / unpinning |
+| `launch` | Starting a game |
+| `key` | Typing a search |
+| `toggle` | The sounds tile |
+| `notify` | New games found |
+| `startup` | The built-in startup animation |
+
+The files are copied into the app (`files/x360-custom`), so the originals can be moved or deleted.
+
+## The Guide, your tiles, your background, your backup
+
+These follow [DashX360](https://youtube.com/@zivvoz) by ZivvoZ, a fan-made Xbox 360 dashboard for
+Windows; they are written anew for Android, with none of DashX360's code or artwork.
+
+- **The Guide**: Back + Start together (or the Xbox / Home button where the pad sends it, or a tap
+  on the player in the top right) opens a panel over the dimmed dashboard: the player at its head,
+  and three tabs. **games & apps** lists your last five games (A plays), then my games & apps, my
+  pins and home; **profile** has who plays, phone as controller, controller test, controls and
+  touch controls; **settings** has system, preferences, sounds on/off, standard interface and turn
+  off. Left / right or LB / RB change tab, up / down move, A chooses, B (or the chord again) closes.
+- **Game art**: X, or a long press, on a game opens its menu: play, details, pin and **game art**.
+  Game art has the places to look along the top (LB / RB): **SteamGridDB**, **XboxUnity** (the
+  cover library Aurora uses), the **Xbox Marketplace** and **your files**. Under them are the
+  game's two pictures: its **Box Art**, shown in my games & apps and on the small tiles, and its
+  **Hero**, shown on the game's tiles on the dashboard (my games & apps keeps the box art). A on one lists what the chosen place has for
+  it, side by side as it will look (a cover that comes as a whole case is cut down to its front),
+  and you pick one; with your files you choose a picture of yours. X clears it.
+  XboxUnity and the marketplace are looked up by the game's Title ID and have covers only: for the
+  Hero they offer those covers, a band across the middle of the front filling the big tile.
+  SteamGridDB finds the game by its name and has real wide heroes as well as box art; it needs an API key of your own, free with a
+  SteamGridDB account (Preferences → API), typed in under the pictures and kept on the device only
+  (not in backups). The Guide's **find box art for all games** takes the first cover found for each
+  game that has none of yours yet.
+- **Your own tiles**: X, or a long press, on one of the app's tiles opens a sheet to give it a picture and a name of your own. It still opens the
+  same thing; **Reset** gives it back the dashboard's look.
+- **Background** (Settings → Interface): a picture of yours behind the tiles, darkened by **Background
+  dimming** (45% by default) so the tiles stand out; **Use built-in** goes back to the grey.
+- **Backup** (Settings → Interface): **Export** saves the startup video, sounds, tile pictures and
+  names, background and the experience's settings (not whether it is on) to one .zip; **Import**
+  brings a backup back, replacing what is there.
 
 ## Every screen
 

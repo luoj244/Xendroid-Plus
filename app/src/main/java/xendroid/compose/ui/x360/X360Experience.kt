@@ -18,7 +18,8 @@ import androidx.core.content.edit
  */
 object X360ExperienceStore {
     private const val PREFS = "ui_look"
-    private const val KEY = "x360_experience"
+    /** Whether the experience is on (left out of a backup of its customizations). */
+    internal const val KEY = "x360_experience"
     private const val SOUNDS = "x360_sounds"
 
     /** The startup sequence plays once per app start, and again each time the experience is turned on. */

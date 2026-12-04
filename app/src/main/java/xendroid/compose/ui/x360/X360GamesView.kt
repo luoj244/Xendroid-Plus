@@ -3,12 +3,9 @@ package xendroid.compose.ui.x360
 import android.os.SystemClock
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,14 +16,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,38 +35,45 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import coil.compose.AsyncImage
 import xendroid.compose.R
-import xendroid.compose.data.Game
 import xendroid.compose.gamepad.NavRepeat
-import xendroid.compose.ui.design.GameCover
-import xendroid.compose.ui.design.LocalSwapConfirm
+import xendroid.compose.data.Game
 import xendroid.compose.ui.design.PadButton
+import xendroid.compose.ui.design.XdIcons
 import xendroid.compose.ui.design.padButtonOf
 import xendroid.compose.ui.library.CoverArt
 import xendroid.compose.ui.library.LibraryData
 import xendroid.compose.ui.library.LibraryFilter
 import xendroid.compose.ui.library.LibrarySort
+import xendroid.compose.ui.library.playedAgo
+
+/** How "my games & apps" orders the games ("sort" at the top). */
+private enum class X360GamesSort(val label: Int) {
+    TITLES(R.string.x360_sort_titles),
+    RECENT(R.string.x360_sort_recent),
+    MOST(R.string.x360_sort_most),
+}
 
 /**
- * "my games & apps", as the console drilled into it: a big lowercase title, the filters down the
- * left (all games, pins, recent, each collection), the box art in two rows that scroll sideways
- * with each title under its cover, and the buttons' meaning along the bottom. Portrait puts the
- * filters in a row and the covers in three columns that scroll down.
+ * "my games & apps", as the 2012 dashboard showed My Games: a light page, "show me" (which games)
+ * and "sort" (in what order) at the top left, the page's name with "6 of 8" and the chosen game's
+ * name at the top right, and one row of white cards across the page, each a cover with its title
+ * and a line under it, scrolling sideways. Left and right move along the row, up reaches show me
+ * and sort (A changes them), LB / RB change what is shown, A plays, X shows details, Y pins.
  */
 @Composable
 internal fun X360GamesView(
@@ -89,64 +91,62 @@ internal fun X360GamesView(
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
+    val context = LocalContext.current
+    val sound = LocalX360Sound.current
     val filters = remember(data.collections) {
         listOf(LibraryFilter.All, LibraryFilter.Favorites, LibraryFilter.Recent) + data.collections.map { LibraryFilter.Collection(it.name) }
     }
-    val games = remember(data, filter, query) {
-        data.shown(filter, query).let { if (filter == LibraryFilter.All) data.sorted(it, LibrarySort.NAME_ASC) else it }
+    var sort by rememberSaveable { mutableStateOf(X360GamesSort.TITLES) }
+    val games = remember(data, filter, query, sort) {
+        val shown = data.shown(filter, query)
+        when (sort) {
+            X360GamesSort.TITLES -> data.sorted(shown, LibrarySort.NAME_ASC)
+            X360GamesSort.RECENT -> shown.sortedByDescending { data.played(it)?.lastPlayedAt ?: 0L }
+            X360GamesSort.MOST -> shown.sortedByDescending { data.played(it)?.playedMs ?: 0L }
+        }
     }
-    var index by rememberSaveable(filter.key, query) { mutableIntStateOf(0) }
-    var inFilters by remember { mutableStateOf(false) }
+    var index by rememberSaveable(filter.key, query, sort) { mutableIntStateOf(0) }
+    /** -1: the cards; 0: show me; 1: sort. */
+    var top by remember { mutableIntStateOf(-1) }
     val focused = index.coerceIn(0, (games.size - 1).coerceAtLeast(0))
     val game = games.getOrNull(focused)
-    val cross = if (m.portrait) 3 else 2
-    val gridState = rememberLazyGridState()
+    val row = rememberLazyListState()
     val focus = remember { FocusRequester() }
     val repeat = remember { NavRepeat() }
-    val swap = LocalSwapConfirm.current
-    val sound = LocalX360Sound.current
 
-    fun shiftFilter(d: Int) {
+    fun filterLabel(f: LibraryFilter): String = when (f) {
+        LibraryFilter.Favorites -> context.getString(R.string.x360_pins)
+        LibraryFilter.Recent -> context.getString(R.string.x360_recent)
+        is LibraryFilter.Collection -> f.name
+        else -> context.getString(R.string.x360_all_games)
+    }
+
+    fun shiftFilter(d: Int, wrap: Boolean = false) {
         val i = filters.indexOf(filter).coerceAtLeast(0)
-        val next = filters[(i + d).coerceIn(0, filters.lastIndex)]
-        if (next != filter) {
-            sound(X360Sound.MOVE)
-            onFilter(next)
-        } else sound(X360Sound.EDGE)
+        val n = if (wrap) (i + d + filters.size) % filters.size else (i + d).coerceIn(0, filters.lastIndex)
+        if (filters[n] != filter) { sound(X360Sound.MOVE); onFilter(filters[n]) } else sound(X360Sound.EDGE)
+    }
+
+    fun nextSort() {
+        sound(X360Sound.MOVE)
+        sort = X360GamesSort.entries[(sort.ordinal + 1) % X360GamesSort.entries.size]
     }
 
     fun move(dir: X360Dir) {
-        if (inFilters) {
-            val prev = if (m.portrait) X360Dir.LEFT else X360Dir.UP
-            val next = if (m.portrait) X360Dir.RIGHT else X360Dir.DOWN
-            val enter = if (m.portrait) X360Dir.DOWN else X360Dir.RIGHT
+        if (top >= 0) {
             when (dir) {
-                prev -> shiftFilter(-1)
-                next -> shiftFilter(1)
-                enter -> if (games.isNotEmpty()) {
-                    sound(X360Sound.MOVE)
-                    inFilters = false
-                }
-                else -> Unit
+                X360Dir.LEFT -> if (top > 0) { sound(X360Sound.MOVE); top = 0 } else sound(X360Sound.EDGE)
+                X360Dir.RIGHT -> if (top < 1) { sound(X360Sound.MOVE); top = 1 } else sound(X360Sound.EDGE)
+                X360Dir.DOWN -> if (games.isNotEmpty()) { sound(X360Sound.MOVE); top = -1 } else sound(X360Sound.EDGE)
+                X360Dir.UP -> sound(X360Sound.EDGE)
             }
             return
         }
-        if (games.isEmpty()) {
-            inFilters = true
-            return
-        }
-        val target = X360Grid.lattice(focused, games.size, cross, horizontal = !m.portrait, dir)
-        when {
-            target != null -> {
-                sound(X360Sound.MOVE)
-                index = target
-            }
-            // Past the first column (the first row in portrait) the filters take the selection.
-            (!m.portrait && dir == X360Dir.LEFT) || (m.portrait && dir == X360Dir.UP) -> {
-                sound(X360Sound.MOVE)
-                inFilters = true
-            }
-            else -> sound(X360Sound.EDGE)
+        when (dir) {
+            X360Dir.LEFT -> if (focused > 0) { sound(X360Sound.MOVE); index = focused - 1 } else sound(X360Sound.EDGE)
+            X360Dir.RIGHT -> if (focused < games.lastIndex) { sound(X360Sound.MOVE); index = focused + 1 } else sound(X360Sound.EDGE)
+            X360Dir.UP -> { sound(X360Sound.HEADER); top = 0 }
+            X360Dir.DOWN -> sound(X360Sound.EDGE)
         }
     }
 
@@ -165,13 +165,14 @@ internal fun X360GamesView(
             return true
         }
         if (code == AndroidKeyEvent.KEYCODE_DPAD_CENTER || code == AndroidKeyEvent.KEYCODE_ENTER || code == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER) {
-            if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
-                if (inFilters) {
-                    if (games.isNotEmpty()) inFilters = false
-                } else game?.let { sound(X360Sound.LAUNCH); onPlay(it) }
+            if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) when (top) {
+                0 -> shiftFilter(1, wrap = true)
+                1 -> nextSort()
+                else -> game?.let { sound(X360Sound.LAUNCH); onPlay(it) }
             }
             return true
         }
+        if (e.type != KeyEventType.KeyDown) return false
         return when (padButtonOf(e)) {
             PadButton.LB -> { shiftFilter(-1); true }
             PadButton.RB -> { shiftFilter(1); true }
@@ -181,6 +182,15 @@ internal fun X360GamesView(
         }
     }
 
+    // The chosen card stays in sight, a couple of cards in from the left edge when it can.
+    LaunchedEffect(focused, games.size) {
+        val info = row.layoutInfo
+        val seen = info.visibleItemsInfo
+        val first = seen.firstOrNull()?.index ?: 0
+        val last = seen.lastOrNull()?.index ?: 0
+        if (focused <= first || focused >= last) row.animateScrollToItem((focused - 2).coerceAtLeast(0))
+    }
+
     val title = when {
         query.isNotBlank() -> stringResource(R.string.x360_results_for, query)
         filter == LibraryFilter.Favorites -> stringResource(R.string.x360_pins)
@@ -188,181 +198,115 @@ internal fun X360GamesView(
         filter is LibraryFilter.Collection -> filter.name
         else -> stringResource(R.string.x360_my_games)
     }
+    val ink = X360Colors.ink
+    val inkSoft = X360Colors.inkSoft
+    val cardW = m.px(if (m.portrait) 230f else 186f)
+    val coverH = cardW / 0.74f
+    val rowTop = m.px(if (m.portrait) 380f else 268f)
 
     Box(
         Modifier
             .fillMaxSize()
+            // The light page of My Games.
+            .background(Brush.verticalGradient(listOf(Color(0xFFB4BBBA), Color(0xFFC9CECD), Color(0xFFDADEDD))))
             .focusRequester(focus)
             .onPreviewKeyEvent { onKey(it) }
             .focusable(),
     ) {
-        Text(
-            title, style = x360Style(m.titleSize, FontWeight.Light), color = X360Colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.offset(m.canvasX + m.margin, m.canvasY + m.px(if (m.portrait) 56f else 34f))
-                .width(m.canvasW - m.margin * 2 - m.px(if (m.portrait) 0f else 360f)),
-        )
-        // Portrait has no room beside the title for the player's corner.
-        if (!m.portrait) X360Profile(
-            m, profileName, profileLine, onClick = {},
-            modifier = Modifier.align(Alignment.TopEnd).padding(end = m.canvasX + m.margin, top = m.canvasY + m.profileTop),
-        )
-        Text(
-            pluralStringResource(R.plurals.x360_games, games.size, games.size),
-            style = x360Style(m.subSize), color = X360Colors.textSoft,
-            modifier = Modifier.offset(m.canvasX + m.margin + m.px(if (m.portrait) 0f else 230f), m.canvasY + m.px(if (m.portrait) 126f else 118f)),
-        )
-
-        val filterLabel: @Composable (LibraryFilter) -> String = { f ->
-            when (f) {
-                LibraryFilter.Favorites -> stringResource(R.string.x360_pins)
-                LibraryFilter.Recent -> stringResource(R.string.x360_recent)
-                is LibraryFilter.Collection -> f.name
-                else -> stringResource(R.string.x360_all_games)
-            }
+        // show me · sort
+        Row(
+            Modifier.offset(m.canvasX + m.px(if (m.portrait) 40f else 50f), m.canvasY + m.px(if (m.portrait) 60f else 26f)),
+            horizontalArrangement = Arrangement.spacedBy(m.px(if (m.portrait) 60f else 90f)),
+        ) {
+            TopChoice(m, stringResource(R.string.x360_show_me), filterLabel(filter), top == 0) { top = 0; shiftFilter(1, wrap = true) }
+            TopChoice(m, stringResource(R.string.x360_sort), stringResource(sort.label), top == 1) { top = 1; nextSort() }
         }
-        if (m.portrait) {
-            Row(
-                Modifier.offset(m.canvasX + m.margin, m.canvasY + m.px(166f)).width(m.canvasW - m.margin * 2)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(m.px(10f)),
-            ) {
-                for (f in filters) FilterItem(m, filterLabel(f), f == filter, inFilters && f == filter) { inFilters = false; onFilter(f) }
+        // The page's name, "6 of 8" and the chosen game, at the top right.
+        Column(
+            Modifier.align(Alignment.TopEnd).padding(end = m.canvasX + m.px(if (m.portrait) 40f else 50f), top = m.canvasY + m.px(if (m.portrait) 150f else 26f))
+                .width(m.px(if (m.portrait) 600f else 440f)),
+            horizontalAlignment = Alignment.End,
+        ) {
+            Text(title, style = x360Style(m.px(if (m.portrait) 40f else 34f), FontWeight.Light), color = ink, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
+            if (games.isNotEmpty()) Text(stringResource(R.string.x360_count_of, focused + 1, games.size),
+                style = x360Style(m.px(17f)), color = ink, maxLines = 1)
+            game?.let {
+                Text(it.name, style = x360Style(m.px(14f)), color = inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End, modifier = Modifier.padding(top = m.px(8f)))
             }
-        } else {
-            Column(
-                Modifier.offset(m.canvasX + m.margin, m.canvasY + m.gridTop).width(m.px(210f)),
-                verticalArrangement = Arrangement.spacedBy(m.px(4f)),
-            ) {
-                for (f in filters) FilterItem(m, filterLabel(f), f == filter, inFilters && f == filter) { inFilters = false; onFilter(f) }
-            }
-        }
-
-        // The covers: in landscape from beside the filters to the screen's right edge.
-        val gridX = m.canvasX + m.margin + if (m.portrait) m.px(0f) else m.px(230f)
-        val gridY = m.canvasY + if (m.portrait) m.px(236f) else m.gridTop - m.px(10f)
-        val itemW = if (m.portrait) (m.canvasW - m.margin * 2 - m.px(28f)) / 3 else m.px(150f)
-        val coverH = itemW * (4f / 3f)
-        val captionH = m.px(if (m.portrait) 56f else 40f)
-        val spacing = m.px(14f)
-        val gridMod = if (m.portrait) {
-            Modifier.offset(gridX - m.px(14f), gridY).width(m.canvasW - m.margin * 2 + m.px(28f)).height(m.canvasH - m.px(236f + 96f))
-        } else {
-            // To the screen's own right edge, past the 16:9 picture, as the console's lists ran off it.
-            Modifier.offset(gridX - m.px(14f), gridY).width(m.canvasX * 2 + m.canvasW - gridX + m.px(14f))
-                .height((coverH + captionH) * 2 + spacing + m.px(28f))
         }
         if (games.isEmpty()) {
-            Box(
-                Modifier.offset(gridX, gridY).width(m.canvasW - m.margin - (gridX - m.canvasX)).height(coverH)
-                    .background(X360Colors.panel),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(stringResource(R.string.x360_nothing_here), style = x360Style(m.labelSize * 1.2f, FontWeight.Light), color = X360Colors.textSoft)
-            }
-        } else {
-            val cover: @Composable (Int, Game) -> Unit = { i, g ->
-                GameItem(m, g, art(g), data.favorite(g), focused = !inFilters && i == focused, coverH = coverH, captionH = captionH,
-                    width = if (m.portrait) null else itemW,
+            Text(stringResource(R.string.x360_nothing_here), style = x360Style(m.px(24f), FontWeight.Light), color = inkSoft,
+                modifier = Modifier.offset(m.canvasX + m.px(50f), m.canvasY + rowTop))
+        }
+        LazyRow(
+            state = row,
+            modifier = Modifier.fillMaxWidth().offset(y = m.canvasY + rowTop),
+            contentPadding = PaddingValues(start = m.canvasX + m.px(if (m.portrait) 40f else 36f), end = m.canvasX + m.px(60f), top = m.px(10f), bottom = m.px(16f)),
+            horizontalArrangement = Arrangement.spacedBy(m.px(10f)),
+        ) {
+            itemsIndexed(games, key = { _, g -> g.stableId }) { i, g ->
+                GameCard(
+                    m = m, game = g, art = art(g), line = playedAgo(data.played(g))?.let { stringResource(R.string.x360_last_played, it) }
+                        ?: stringResource(R.string.x360_not_played),
+                    pinned = data.favorite(g), width = cardW, coverH = coverH,
+                    focused = top < 0 && i == focused,
                     onTap = {
-                        inFilters = false
-                        if (i == focused) {
-                            sound(X360Sound.LAUNCH)
-                            onPlay(g)
-                        } else {
-                            sound(X360Sound.MOVE)
-                            index = i
-                        }
+                        top = -1
+                        if (i == focused) { sound(X360Sound.LAUNCH); onPlay(g) } else { sound(X360Sound.MOVE); index = i }
                     },
-                    onLongPress = { index = i; onDetails(g) })
-            }
-            if (m.portrait) {
-                LazyVerticalGrid(
-                    GridCells.Fixed(cross), gridMod, state = gridState,
-                    contentPadding = PaddingValues(m.px(14f)),
-                    verticalArrangement = Arrangement.spacedBy(spacing), horizontalArrangement = Arrangement.spacedBy(spacing),
-                ) { itemsIndexed(games, key = { _, g -> g.stableId }) { i, g -> cover(i, g) } }
-            } else {
-                LazyHorizontalGrid(
-                    GridCells.Fixed(cross), gridMod, state = gridState,
-                    contentPadding = PaddingValues(m.px(14f)),
-                    verticalArrangement = Arrangement.spacedBy(spacing), horizontalArrangement = Arrangement.spacedBy(spacing),
-                ) { itemsIndexed(games, key = { _, g -> g.stableId }) { i, g -> cover(i, g) } }
+                    onLongPress = { index = i; onDetails(g) },
+                )
             }
         }
-
-        val pinned = game != null && data.favorite(game)
-        X360Legend(
-            m,
-            listOf(
-                Triple(if (swap) "B" else "A", stringResource(R.string.x360_play)) { game?.let(onPlay); Unit },
-                Triple("X", stringResource(R.string.x360_details)) { game?.let(onDetails); Unit },
-                Triple("Y", stringResource(if (pinned) R.string.x360_unpin else R.string.x360_pin)) { game?.let(onPin); Unit },
-                Triple(if (swap) "A" else "B", stringResource(R.string.x360_back), onBack),
-            ),
-            Modifier.offset(m.canvasX + m.margin, m.canvasY + m.canvasH - m.px(if (m.portrait) 80f else 50f)),
-        )
     }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    // Keep the selected cover in view, with a line of covers before it when there is one.
-    LaunchedEffect(focused, games.size) { if (games.isNotEmpty()) keepInView(gridState, focused, cross, m.portrait) }
 }
 
-private suspend fun keepInView(state: LazyGridState, index: Int, cross: Int, vertical: Boolean) {
-    if (index < 0) return
-    val info = state.layoutInfo
-    val item = info.visibleItemsInfo.firstOrNull { it.index == index }
-    val start = item?.let { if (vertical) it.offset.y else it.offset.x }
-    val end = item?.let { (if (vertical) it.offset.y + it.size.height else it.offset.x + it.size.width) }
-    if (item == null || start!! < info.viewportStartOffset || end!! > info.viewportEndOffset) {
-        state.animateScrollToItem((index - cross).coerceAtLeast(0))
-    }
-}
-
+/** "show me" over "all games": a small caption with a down arrow, and the choice under it. */
 @Composable
-private fun FilterItem(m: X360Metrics, label: String, current: Boolean, focused: Boolean, onClick: () -> Unit) {
-    val bg by animateColorAsState(if (focused) X360Colors.green else Color.Transparent, tween(160), label = "x360-filter")
-    val fg = when {
-        focused -> Color.White
-        current -> X360Colors.text
-        else -> X360Colors.textSoft
-    }
-    Box(
+private fun TopChoice(m: X360Metrics, caption: String, value: String, focused: Boolean, onTap: () -> Unit) {
+    Column(
         Modifier
-            .background(bg)
-            .pointerInput(onClick) { detectTapGestures { onClick() } }
-            .semantics {
-                role = Role.Tab
-                selected = current
-            }
-            .padding(horizontal = m.px(10f), vertical = m.px(6f)),
+            .background(if (focused) X360Colors.green else Color.Transparent)
+            .pointerInput(onTap) { detectTapGestures { onTap() } }
+            .padding(horizontal = m.px(8f), vertical = m.px(4f)),
     ) {
-        Text(label, style = x360Style(m.labelSize * 1.15f, if (current) FontWeight.Normal else FontWeight.Light), color = fg,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(m.px(4f))) {
+            Icon(XdIcons.chevD, null, Modifier.size(m.px(14f)), tint = if (focused) Color.White else X360Colors.ink)
+            Text(caption, style = x360Style(m.px(16f)), color = if (focused) Color.White else X360Colors.ink, maxLines = 1)
+        }
+        Text(value, style = x360Style(m.px(19f)), color = if (focused) Color.White else X360Colors.ink, maxLines = 1,
+            modifier = Modifier.padding(start = m.px(18f)))
     }
 }
 
-/** One game in "my games & apps": its cover (the library's own cover, composed for icon-only games) and its title under it. */
+/** One game: a white card, its cover filling the top, its title and a grey line under it. */
 @Composable
-private fun GameItem(
+private fun GameCard(
     m: X360Metrics,
     game: Game,
     art: CoverArt,
+    line: String,
     pinned: Boolean,
+    width: androidx.compose.ui.unit.Dp,
+    coverH: androidx.compose.ui.unit.Dp,
     focused: Boolean,
-    coverH: Dp,
-    captionH: Dp,
-    width: Dp?,
     onTap: () -> Unit,
     onLongPress: () -> Unit,
 ) {
-    Column(if (width != null) Modifier.width(width) else Modifier.fillMaxWidth()) {
-        X360FocusBox(focused, m, game.name, onTap, onLongPress, Modifier.fillMaxWidth().height(coverH)) {
-            GameCover(art.model, game.name, art.smart, favorite = pinned, radius = m.px(0f))
+    // The frame draws at its own size, so the card's whole height is given here.
+    X360FocusBox(focused, m, game.name, onTap, onLongPress, Modifier.width(width).height(coverH + m.px(84f))) {
+        Column(Modifier.fillMaxWidth().background(Color.White).padding(m.px(6f))) {
+            Box(Modifier.fillMaxWidth().height(coverH).background(Color(0xFF9EA3A2))) {
+                AsyncImage(art.model, game.name, Modifier.fillMaxSize(), contentScale = if (art.smart) ContentScale.Fit else ContentScale.Crop)
+                if (pinned) Icon(XdIcons.pin, null, Modifier.align(Alignment.TopEnd).padding(m.px(6f)).size(m.px(18f)), tint = Color.White)
+            }
+            Text(game.name, style = x360Style(m.px(15f)), color = X360Colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = m.px(12f), start = m.px(4f), end = m.px(4f)))
+            Text(line, style = x360Style(m.px(12f)), color = X360Colors.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = m.px(6f), start = m.px(4f), end = m.px(4f), bottom = m.px(10f)))
         }
-        Text(
-            game.name, style = x360Style(m.captionSize, if (focused) FontWeight.SemiBold else FontWeight.Normal),
-            color = if (focused) X360Colors.text else X360Colors.textSoft, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = m.px(6f)).height(captionH - m.px(6f)),
-        )
     }
 }

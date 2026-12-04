@@ -460,7 +460,9 @@ fun XdSectionedScreen(
                         for (s in sections) SecNavItem(s, s.id == current?.id, history::pick, compact = true)
                     }
                     HorizontalDivider(thickness = 1.dp, color = c.line)
-                    SectionBody(current, Modifier.weight(1f)) { BackToLink(history, sections) }
+                    XdPanel(Modifier.weight(1f).fillMaxWidth().then(if (XdSkin.x360) Modifier.padding(start = 48.dp, end = 48.dp, top = 4.dp, bottom = 28.dp) else Modifier)) {
+                        SectionBody(current, Modifier.fillMaxSize()) { BackToLink(history, sections) }
+                    }
                 }
                 BBottomBar(area)
             }
@@ -469,7 +471,9 @@ fun XdSectionedScreen(
                 BRail(area)
                 Column(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.part(top = true, end = true))) {
                     BTopBar(title, subtitle = subtitle, subtitleMono = subtitleMono, onBack = onBack, lead = lead, art = art, actions = actions)
-                    Row(Modifier.weight(1f)) {
+                    XdPanel(Modifier.weight(1f).fillMaxWidth().then(if (XdSkin.x360) Modifier.padding(start = 48.dp, end = 48.dp, top = 4.dp, bottom = 28.dp) else Modifier)) {
+                    val c = Xd.colors
+                    Row(Modifier.fillMaxSize()) {
                         Column(Modifier.width(186.dp).fillMaxHeight().verticalScroll(rememberScrollState())
                             .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             var lastGroup: String? = null
@@ -486,6 +490,7 @@ fun XdSectionedScreen(
                         }
                         VerticalDivider(thickness = 1.dp, color = c.line)
                         SectionBody(current, Modifier.weight(1f)) { BackToLink(history, sections) }
+                    }
                     }
                 }
             }
@@ -572,9 +577,10 @@ fun XdSingleScreen(
         CFrame(modifier, art = null, hints = hints ?: defaultHints(sections = false, showMenu = showNav), onPad = onPad, overlay = overlay, allowGuide = showNav) { _ ->
             Column(Modifier.fillMaxSize()) {
                 CHead(title, subtitle, onBack, lead = null, headIcon = headIcon, actions = actions)
-                val body = Modifier.weight(1f).fillMaxWidth()
-                if (scroll) Column(body.verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 18.dp), content = content)
-                else Column(body.padding(start = 22.dp, end = 22.dp, top = 8.dp), content = content)
+                XdPanel(Modifier.weight(1f).fillMaxWidth().then(if (XdSkin.x360) Modifier.padding(start = 48.dp, end = 48.dp, top = 4.dp, bottom = 28.dp) else Modifier)) {
+                    if (scroll) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 18.dp), content = content)
+                    else Column(Modifier.fillMaxSize().padding(start = 22.dp, end = 22.dp, top = 8.dp), content = content)
+                }
             }
         }
         return
@@ -584,9 +590,10 @@ fun XdSingleScreen(
         val body: @Composable (Modifier) -> Unit = { m ->
             Column(m.windowInsetsPadding(WindowInsets.safeDrawing.part(top = true, end = !portrait))) {
                 BTopBar(title, subtitle = subtitle, onBack = onBack, portrait = portrait, actions = actions)
-                val inner = Modifier.weight(1f).fillMaxWidth()
-                if (scroll) Column(inner.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp), content = content)
-                else Column(inner.padding(start = 16.dp, end = 16.dp, top = 14.dp), content = content)
+                XdPanel(Modifier.weight(1f).fillMaxWidth().then(if (XdSkin.x360) Modifier.padding(start = 48.dp, end = 48.dp, top = 4.dp, bottom = 28.dp) else Modifier)) {
+                    if (scroll) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp), content = content)
+                    else Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 14.dp), content = content)
+                }
             }
         }
         when {
@@ -806,7 +813,43 @@ private fun CSectioned(
                     CHead(title, subtitle, onBack, lead, headIcon, actions = actions)
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(3.dp)) { for (s in sections) menuItem(s) }
-                    CPanel(current, Modifier.weight(1f), portrait = true) { BackToLink(history, sections) }
+                    XdPanel(Modifier.weight(1f).fillMaxWidth().then(if (XdSkin.x360) Modifier.padding(start = 48.dp, end = 48.dp, top = 4.dp, bottom = 28.dp) else Modifier)) {
+                        CPanel(current, Modifier.fillMaxSize(), portrait = true) { BackToLink(history, sections) }
+                    }
+                }
+            } else if (XdSkin.x360) {
+                // Metro: a box in the middle of the screen with room all round, as the console's
+                // settings stood: the page's name over it, the lines down its white left side, and
+                // what the chosen one holds on its grey right side.
+                Column(Modifier.fillMaxSize().padding(start = maxWidth * 0.08f, end = maxWidth * 0.08f, bottom = maxHeight * 0.07f)) {
+                    CHead(title, subtitle, onBack, lead, headIcon, actions = actions)
+                    XdPanel(Modifier.weight(1f).fillMaxWidth().padding(top = 2.dp)) {
+                        val c = Xd.colors
+                        Row(Modifier.fillMaxSize()) {
+                            Column(Modifier.weight(0.44f).fillMaxHeight().background(Color(0xFFF8F9F8))) {
+                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 14.dp, end = 10.dp, top = 2.dp, bottom = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                var lastGroup: String? = null
+                                for (s in sections) {
+                                    if (s.group != null && s.group != lastGroup) {
+                                        Text(if (XdSkin.x360) s.group.lowercase() else s.group.uppercase(),
+                                            style = if (XdSkin.x360) XdText.label.copy(fontWeight = FontWeight.Light, fontSize = 15.sp) else XdText.cardHead.copy(fontSize = 10.sp),
+                                            color = c.fg3,
+                                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 2.dp))
+                                        lastGroup = s.group
+                                    }
+                                    menuItem(s)
+                                }
+                            }
+                            }
+                            val pane = Modifier.weight(0.56f).fillMaxHeight()
+                            XdMetroPanelColors(grey = true) {
+                                Box(pane.background(MetroGreyPane)) {
+                                    CPanel(current, Modifier.fillMaxSize(), portrait = false) { BackToLink(history, sections) }
+                                }
+                            }
+                        }
+                    }
                 }
             } else {
                 Row(Modifier.fillMaxSize()) {
@@ -856,7 +899,7 @@ private fun CMenuItem(s: XdSection, selected: Boolean, onSelect: (String) -> Uni
             .scale(if (focused) 1.02f else 1f)
             .heightIn(min = if (portrait) 38.dp else 42.dp)
             .clip(shape)
-            .background(when { focused -> c.acc; selected -> Color.White.copy(alpha = 0.11f); else -> Color.Transparent })
+            .background(when { focused -> c.acc; selected -> if (XdSkin.x360) c.s3 else Color.White.copy(alpha = 0.11f); else -> Color.Transparent })
             .clickable(role = Role.Tab) { s.goTo?.invoke() ?: onSelect(s.id) }
             .semantics { this.selected = selected }
             .padding(horizontal = 14.dp),
@@ -879,10 +922,10 @@ private fun CPanel(section: XdSection?, modifier: Modifier, portrait: Boolean, t
     val c = Xd.colors
     if (section == null) { Box(modifier); return }
     val pad = if (portrait) Modifier.padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp)
-    else Modifier.padding(start = 10.dp, end = 22.dp, top = 16.dp, bottom = 18.dp)
+    else Modifier.padding(start = if (XdSkin.x360) 14.dp else 10.dp, end = 22.dp, top = if (XdSkin.x360) 10.dp else 16.dp, bottom = 18.dp)
     val head: @Composable ColumnScope.() -> Unit = {
         top()
-        if (section.heading != null) Text(xdHeading(section.heading), style = XdText.h2c, color = c.fg, modifier = Modifier.padding(bottom = 12.dp))
+        if (section.heading != null) Text(xdHeading(section.heading), style = XdText.h2c, color = c.fg, modifier = Modifier.padding(bottom = if (XdSkin.x360) 6.dp else 12.dp))
         if (section.lead != null) Text(section.lead, style = XdText.bodySm, color = c.fg3, modifier = Modifier.readable().padding(bottom = 12.dp))
     }
     if (section.scroll) {

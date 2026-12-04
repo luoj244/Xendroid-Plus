@@ -32,9 +32,20 @@ internal class X360SoundPlayer(private val context: Context) {
         .build()
     private val ids = HashMap<X360Sound, Int>()
     private val ready = HashSet<Int>()
+    /** The built-in file of each sound, for a player's file that will not load. */
+    private val builtIn = HashMap<X360Sound, File>()
+    /** The player's own sounds (Settings → Interface), by the id they were loaded as. */
+    private val custom = HashMap<Int, X360Sound>()
 
     init {
-        pool.setOnLoadCompleteListener { _, id, status -> if (status == 0) synchronized(ready) { ready += id } }
+        pool.setOnLoadCompleteListener { _, id, status ->
+            if (status == 0) { synchronized(ready) { ready += id }; return@setOnLoadCompleteListener }
+            // A file of the player's that SoundPool cannot read: the built-in sound plays instead.
+            val sound = synchronized(custom) { custom.remove(id) } ?: return@setOnLoadCompleteListener
+            val file = synchronized(builtIn) { builtIn[sound] } ?: return@setOnLoadCompleteListener
+            val again = pool.load(file.path, 1)
+            synchronized(ids) { ids[sound] = again }
+        }
     }
 
     /** Renders what is missing from the cache and loads everything; off the main thread. */
@@ -48,7 +59,10 @@ internal class X360SoundPlayer(private val context: Context) {
                     tmp.writeBytes(X360Synth.wav(X360Synth.render(sound)))
                     tmp.renameTo(file)
                 }
-                val id = pool.load(file.path, 1)
+                synchronized(builtIn) { builtIn[sound] = file }
+                val own = X360Custom.soundFile(context, sound)
+                val id = pool.load((own ?: file).path, 1)
+                if (own != null) synchronized(custom) { custom[id] = sound }
                 synchronized(ids) { ids[sound] = id }
             }.onFailure { Log.w("X360Sounds", "Preparing ${sound.name} failed", it) }
         }
@@ -58,7 +72,8 @@ internal class X360SoundPlayer(private val context: Context) {
     fun play(sound: X360Sound): Boolean {
         val id = synchronized(ids) { ids[sound] } ?: return false
         if (!synchronized(ready) { id in ready }) return false
-        val v = volume(sound)
+        // The player's own sounds play at their own level.
+        val v = if (synchronized(custom) { id in custom }) 1f else volume(sound)
         return pool.play(id, v, v, 1, 0, 1f) != 0
     }
 
@@ -86,7 +101,8 @@ internal val LocalX360Sound = staticCompositionLocalOf<(X360Sound) -> Boolean> {
 @Composable
 internal fun rememberX360SoundPlayer(enabled: Boolean): (X360Sound) -> Boolean {
     val context = LocalContext.current
-    val player = remember { X360SoundPlayer(context.applicationContext) }
+    // Made again when the player's own sounds change.
+    val player = remember(X360Custom.revision) { X360SoundPlayer(context.applicationContext) }
     DisposableEffect(player) { onDispose { player.release() } }
     LaunchedEffect(player) { player.load() }
     val on = rememberUpdatedState(enabled)

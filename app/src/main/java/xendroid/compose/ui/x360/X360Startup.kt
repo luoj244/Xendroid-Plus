@@ -36,7 +36,12 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import android.widget.VideoView
+import android.media.AudioAttributes
+import android.media.audiofx.LoudnessEnhancer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import xendroid.compose.ui.design.XdLogo
@@ -66,6 +71,13 @@ private val streaks = listOf(
 @Composable
 internal fun X360Startup(onDone: () -> Unit) {
     val sound = LocalX360Sound.current
+    // The player's own startup video (Settings → Interface), if there is one and it plays.
+    val context = LocalContext.current
+    val video = remember { X360Custom.bootVideo(context) }
+    var videoFailed by remember { mutableStateOf(false) }
+    val useVideo = video != null && !videoFailed
+    val boostDb = remember { X360Custom.bootBoostDb(context) }
+    val enhancer = remember { arrayOfNulls<LoudnessEnhancer>(1) }
     val clock = remember { Animatable(0f) }
     val fade = remember { Animatable(1f) }
     var leaving by remember { mutableStateOf(false) }
@@ -82,8 +94,10 @@ internal fun X360Startup(onDone: () -> Unit) {
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(useVideo) {
         runCatching { focus.requestFocus() }
+        // A video of the player's runs to its end (or a button, a tap) with its own sound.
+        if (useVideo) return@LaunchedEffect
         // The sounds load with the dashboard; wait a moment for the chord rather than start silent.
         launch {
             repeat(20) {
@@ -108,9 +122,46 @@ internal fun X360Startup(onDone: () -> Unit) {
             }
             .focusable()
             .pointerInput(Unit) { detectTapGestures { finish() } }
-            .drawBehind { drawLight(clock.value) },
+            .drawBehind { if (!useVideo) drawLight(clock.value) },
     ) {
-        Column(
+        if (useVideo && video != null) {
+            AndroidView(
+                factory = { ctx ->
+                    VideoView(ctx).apply {
+                        // On the media volume, like any video player.
+                        setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_MEDIA)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                                .build(),
+                        )
+                        setVideoPath(video.path)
+                        setOnPreparedListener { player ->
+                            player.isLooping = false
+                            // Louder by the setting's dB (Settings → Interface), where the device allows it.
+                            if (boostDb > 0) enhancer[0] = runCatching {
+                                LoudnessEnhancer(player.audioSessionId).apply {
+                                    setTargetGain(boostDb * 100)
+                                    setEnabled(true)
+                                }
+                            }.getOrNull()
+                            start()
+                        }
+                        setOnCompletionListener { finish() }
+                        // A video Android cannot play: the built-in startup runs instead.
+                        setOnErrorListener { _, _, _ -> videoFailed = true; true }
+                    }
+                },
+                onRelease = {
+                    it.stopPlayback()
+                    enhancer[0]?.release()
+                    enhancer[0] = null
+                },
+                modifier = Modifier.align(Alignment.Center).fillMaxSize(),
+            )
+            // Taps skip it here too (the video view would take them otherwise).
+            Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { finish() } })
+        } else Column(
             Modifier.align(Alignment.Center).graphicsLayer {
                 val p = X360Ease.transform(phase(clock.value, 1300f, 750f))
                 alpha = p

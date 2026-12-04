@@ -46,6 +46,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -196,7 +197,9 @@ fun XdSheetOption(
 ) {
     val c = Xd.colors
     Row(
-        modifier.fillMaxWidth().clip(xdRound(12.dp)).background(c.s1).padding(horizontal = 12.dp, vertical = 10.dp),
+        modifier.fillMaxWidth()
+            .then(if (XdSkin.x360) Modifier.shadow(2.dp, androidx.compose.ui.graphics.RectangleShape) else Modifier)
+            .clip(xdRound(12.dp)).background(c.s1).padding(horizontal = 12.dp, vertical = if (XdSkin.x360) 6.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Column(Modifier.weight(1f)) {
