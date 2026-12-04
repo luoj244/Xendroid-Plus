@@ -184,7 +184,7 @@
     <string name="x360_art_src_files">your files</string>
     <string name="x360_art_pick_hero_cover_sub">Pick a cover for the hero: the top of its front, a little wider than square, fills the big tile of home.</string>
     <string name="x360_art_key">SteamGridDB API key</string>
-    <string name="x360_art_key_hint">Free with a SteamGridDB account: steamgriddb.com → Preferences → API. It stays on this device.</string>
+    <string name="x360_art_key_hint">Free with a SteamGridDB account: steamgriddb.com → Preferences → API. It is stored encrypted on this device only, and left out of every backup.</string>
     <string name="x360_art_need_key">Enter your SteamGridDB API key first</string>
     <string name="x360_art_bad_key">SteamGridDB didn\'t accept that API key</string>
     <string name="x360_art_hero_saved">Hero set for %1$s</string>
@@ -209,4 +209,6 @@
     <string name="x360_kb_space">Space</string>
     <string name="x360_continue">continue</string>
     <string name="x360_continue_none">no game played yet</string>
+    <string name="x360_art_key_show">Show the key</string>
+    <string name="x360_art_key_hide">Hide the key</string>
 </resources>

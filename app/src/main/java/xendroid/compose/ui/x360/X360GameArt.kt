@@ -61,7 +61,6 @@ import xendroid.compose.data.SteamGridDb
 import xendroid.compose.ui.design.LocalXdToast
 import xendroid.compose.ui.design.Xd
 import xendroid.compose.ui.design.XdIcons
-import xendroid.compose.ui.design.XdSearchField
 import xendroid.compose.ui.design.XdSheet
 import xendroid.compose.ui.design.XdText
 import xendroid.compose.ui.design.focusRing
@@ -185,7 +184,7 @@ internal fun X360GameArt(
             if (source == ArtSource.STEAMGRIDDB) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(stringResource(R.string.x360_art_key), style = XdText.label, color = c.fg)
-                    XdSearchField(key, { key = it.trim().take(64) }, placeholder = stringResource(R.string.x360_art_key))
+                    SecretField(key, { key = it.trim().take(64) }, placeholder = stringResource(R.string.x360_art_key))
                     Text(stringResource(R.string.x360_art_key_hint), style = XdText.small, color = c.fg3)
                 }
             }
@@ -234,6 +233,51 @@ internal fun X360GameArt(
             },
             onDismiss = { picking = null },
         )
+    }
+}
+
+/**
+ * The API key's field: dots unless the eye is pressed, no suggestions or autocorrect from the
+ * keyboard (it must not learn the key), and the key itself never shown in a placeholder.
+ */
+@Composable
+private fun SecretField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
+    val c = Xd.colors
+    var shown by remember { mutableStateOf(false) }
+    var focused by remember { mutableStateOf(false) }
+    val shape = xdRound(10.dp)
+    Row(
+        Modifier.fillMaxWidth().height(40.dp).clip(shape).background(c.s2)
+            .then(if (focused) Modifier.border(1.5.dp, c.acc, shape) else Modifier)
+            .padding(start = 12.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(XdIcons.key, null, Modifier.size(17.dp), tint = c.fg3)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) Text(placeholder, style = XdText.body, color = c.fg3, maxLines = 1)
+            androidx.compose.foundation.text.BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = XdText.body.copy(color = c.fg),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(c.acc),
+                visualTransformation = if (shown) androidx.compose.ui.text.input.VisualTransformation.None
+                    else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                ),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+            )
+        }
+        Box(
+            Modifier.size(32.dp).clip(xdRound(8.dp)).focusRing(xdRound(8.dp)).clickable(role = Role.Button) { shown = !shown },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(if (shown) XdIcons.eyeOff else XdIcons.eye, stringResource(if (shown) R.string.x360_art_key_hide else R.string.x360_art_key_show),
+                Modifier.size(18.dp), tint = c.fg2)
+        }
     }
 }
 

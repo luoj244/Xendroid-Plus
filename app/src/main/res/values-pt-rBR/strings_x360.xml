@@ -184,7 +184,7 @@
     <string name="x360_art_src_files">seus arquivos</string>
     <string name="x360_art_pick_hero_cover_sub">Escolha uma capa para o hero: o topo da frente, um pouco mais largo que um quadrado, preenche o bloco grande do início.</string>
     <string name="x360_art_key">Chave de API do SteamGridDB</string>
-    <string name="x360_art_key_hint">Grátis com uma conta do SteamGridDB: steamgriddb.com → Preferences → API. Ela fica só neste aparelho.</string>
+    <string name="x360_art_key_hint">Grátis com uma conta do SteamGridDB: steamgriddb.com → Preferences → API. Ela fica criptografada só neste aparelho, fora de todo backup.</string>
     <string name="x360_art_need_key">Informe primeiro sua chave de API do SteamGridDB</string>
     <string name="x360_art_bad_key">O SteamGridDB não aceitou essa chave de API</string>
     <string name="x360_art_hero_saved">Hero definido para %1$s</string>
@@ -209,4 +209,6 @@
     <string name="x360_kb_space">Espaço</string>
     <string name="x360_continue">continuar</string>
     <string name="x360_continue_none">nenhum jogo jogado ainda</string>
+    <string name="x360_art_key_show">Mostrar a chave</string>
+    <string name="x360_art_key_hide">Ocultar a chave</string>
 </resources>

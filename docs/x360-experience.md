@@ -135,8 +135,10 @@ Windows; they are written anew for Android, with none of DashX360's code or artw
   XboxUnity and the marketplace are looked up by the game's Title ID and have covers only: for the
   Hero they offer those covers, a band across the middle of the front filling the big tile.
   SteamGridDB finds the game by its name and has real wide heroes as well as box art; it needs an API key of your own, free with a
-  SteamGridDB account (Preferences → API), typed in under the pictures and kept on the device only
-  (not in backups). The Guide's **find box art for all games** takes the first cover found for each
+  SteamGridDB account (Preferences → API), typed in under the pictures (shown as dots unless the
+  eye is pressed). It is stored encrypted with a key held in the Android Keystore, in its own
+  preferences file that Android's backup and device transfer leave out, as does the experience's
+  export; it is only ever sent to steamgriddb.com, over HTTPS. The Guide's **find box art for all games** takes the first cover found for each
   game that has none of yours yet.
 - **Your own tiles**: X, or a long press, on one of the app's tiles opens a sheet to give it a picture and a name of your own. It still opens the
   same thing; **Reset** gives it back the dashboard's look.

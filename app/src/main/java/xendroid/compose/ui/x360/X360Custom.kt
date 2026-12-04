@@ -267,13 +267,22 @@ object X360Custom {
 
     // ---------------------------------------------------------------- SteamGridDB
 
-    // Not "x360_": the key stays out of backups.
-    private const val SGDB_KEY = "sgdb_api_key"
+    /** The player's SteamGridDB API key: encrypted, kept out of every backup ([SecretStore]). */
+    private const val SGDB_SECRET = "sgdb_api_key"
+    // Where an earlier build kept it in the clear; moved into SecretStore the first time it is read.
+    private const val SGDB_OLD_KEY = "sgdb_api_key"
 
-    fun steamGridDbKey(context: Context): String? = prefs(context).getString(SGDB_KEY, null)?.takeIf { it.isNotBlank() }
+    fun steamGridDbKey(context: Context): String? {
+        val old = prefs(context).getString(SGDB_OLD_KEY, null)
+        if (old != null) {
+            xendroid.compose.data.SecretStore.set(context, SGDB_SECRET, old)
+            prefs(context).edit().remove(SGDB_OLD_KEY).apply()
+        }
+        return xendroid.compose.data.SecretStore.get(context, SGDB_SECRET)?.takeIf { it.isNotBlank() }
+    }
 
     fun setSteamGridDbKey(context: Context, key: String?) {
-        prefs(context).edit().apply { if (key.isNullOrBlank()) remove(SGDB_KEY) else putString(SGDB_KEY, key.trim()) }.apply()
+        xendroid.compose.data.SecretStore.set(context, SGDB_SECRET, key?.trim())
     }
 
     // ---------------------------------------------------------------- background
