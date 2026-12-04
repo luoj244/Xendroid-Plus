@@ -173,13 +173,12 @@
     <string name="x360_boxart_all_done">Capas encontradas para %1$d de %2$d jogos</string>
     <string name="x360_boxart_pick_title">capa de %1$s</string>
     <string name="x360_boxart_pick_sub">Escolha uma capa. Uma que vem como a caixa inteira é cortada para a frente.</string>
-    <string name="x360_boxart_src_market">xbox marketplace</string>
     <string name="x360_boxart_src_unity">xboxunity</string>
     <string name="x360_boxart_official">oficial</string>
     <string name="x360_boxart_rating">nota %1$d</string>
     <string name="x360_boxart_failed">Não foi possível baixar essa capa</string>
     <string name="x360_art_item">arte do jogo</string>
-    <string name="x360_art_item_sub">capa e hero, do SteamGridDB, XboxUnity, Xbox Marketplace ou dos seus arquivos</string>
+    <string name="x360_art_item_sub">capa e hero, do SteamGridDB, XboxUnity ou dos seus arquivos</string>
     <string name="x360_art_sub">Escolha de onde (LB / RB) e depois a imagem a trocar. X a remove.</string>
     <string name="x360_art_box">Capa</string>
     <string name="x360_art_hero">Hero</string>

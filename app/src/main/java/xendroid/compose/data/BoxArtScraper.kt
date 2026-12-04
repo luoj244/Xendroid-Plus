@@ -12,9 +12,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Finds a game's box art online by its Title ID, for the cover of its tile. [candidates] lists
  * what there is, for the player to pick from (the Xbox 360 Experience's "find box art online"):
- *
- * - the Xbox Marketplace's catalogue picture of the box front (boxartlg), and
- * - every cover XboxUnity's library (the one Aurora uses) has for it, official and best rated first.
+ * every cover XboxUnity's library (the one Aurora uses) has for it, official and best rated first.
  *
  * [find] takes the first that downloads ("find box art for all games").
  *
@@ -38,7 +36,7 @@ object BoxArtScraper {
     }
 
     /** Where a picture comes from. */
-    enum class Source { STEAMGRIDDB, MARKETPLACE, UNITY }
+    enum class Source { STEAMGRIDDB, UNITY }
 
     /**
      * One picture to pick from: [url] is the full picture (a cover is often a whole case wrap; see
@@ -57,18 +55,10 @@ object BoxArtScraper {
     const val USER_AGENT = "Xendroid+"
 
     /**
-     * Every cover of [titleId] (8 hex digits) the two sources list, the marketplace's first, then
-     * XboxUnity's, official and best rated first. Blocking; only XboxUnity's list is downloaded
-     * (the pictures are loaded by whoever shows them). The marketplace's is a guess at its address:
-     * a picker drops it if it doesn't load.
+     * Every cover of [titleId] (8 hex digits) XboxUnity lists, official and best rated first.
+     * Blocking; only the list is downloaded (the pictures are loaded by whoever shows them).
      */
-    fun candidates(titleId: String): List<Candidate> {
-        val id = titleId.uppercase()
-        return listOf(marketplace(id)) + unity(id)
-    }
-
-    /** The Xbox Marketplace's box front of [titleId] (a guess at its address; it may not load). */
-    fun marketplace(titleId: String) = Candidate(marketplaceUrl(titleId.uppercase()), Source.MARKETPLACE, official = true)
+    fun candidates(titleId: String): List<Candidate> = unity(titleId.uppercase())
 
     /** A wide picture (a hero) as JPEG bytes, at most [WIDE_SIDE] across, or null. Blocking. */
     fun downloadWide(url: String): ByteArray? = get(url)?.takeIf { isImage(it) }?.let { wide(it) }
@@ -95,7 +85,7 @@ object BoxArtScraper {
 
     /**
      * The top of an image's front, a little wider than square, for a hero made from a cover
-     * (XboxUnity's and the marketplace's covers are box pictures, not wide art): the title and the
+     * (XboxUnity's covers are box pictures, not wide art): the title and the
      * art under it, the foot of the box left out. A picture already that wide is kept whole.
      */
     fun bandOf(image: Bitmap): Bitmap {
@@ -133,9 +123,8 @@ object BoxArtScraper {
 
     /** The first of [titleId]'s covers that downloads, as PNG bytes, or null. Blocking. */
     fun find(titleId: String): ByteArray? {
-        val all = candidates(titleId)
-        // The marketplace's, then XboxUnity's first few.
-        return all.take(5).firstNotNullOfOrNull { download(it) }
+        // XboxUnity's first few: official and best rated first.
+        return candidates(titleId).take(5).firstNotNullOfOrNull { download(it) }
     }
 
     internal fun get(url: String, auth: String? = null): ByteArray? = runCatching {
@@ -147,9 +136,6 @@ object BoxArtScraper {
             body.bytes().takeIf { it.size in 512..MAX_BYTES.toInt() }
         }
     }.getOrNull()
-
-    private fun marketplaceUrl(id: String) =
-        "https://download.xbox.com/content/images/66acd000-77fe-1000-9115-d802${id.lowercase()}/1033/boxartlg.jpg"
 
     /** XboxUnity's covers of [titleId], official and best rated first. Blocking. */
     fun unity(titleId: String): List<Candidate> {

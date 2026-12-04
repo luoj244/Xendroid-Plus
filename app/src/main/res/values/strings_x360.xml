@@ -173,13 +173,12 @@
     <string name="x360_boxart_all_done">Box art found for %1$d of %2$d games</string>
     <string name="x360_boxart_pick_title">box art for %1$s</string>
     <string name="x360_boxart_pick_sub">Pick a cover. One that comes as a whole case is cut down to its front.</string>
-    <string name="x360_boxart_src_market">xbox marketplace</string>
     <string name="x360_boxart_src_unity">xboxunity</string>
     <string name="x360_boxart_official">official</string>
     <string name="x360_boxart_rating">rated %1$d</string>
     <string name="x360_boxart_failed">That cover could not be downloaded</string>
     <string name="x360_art_item">game art</string>
-    <string name="x360_art_item_sub">box art and hero, from SteamGridDB, XboxUnity, the Xbox Marketplace or your files</string>
+    <string name="x360_art_item_sub">box art and hero, from SteamGridDB, XboxUnity or your files</string>
     <string name="x360_art_sub">Choose where from (LB / RB), then the picture to change. X clears it.</string>
     <string name="x360_art_box">Box Art</string>
     <string name="x360_art_hero">Hero</string>

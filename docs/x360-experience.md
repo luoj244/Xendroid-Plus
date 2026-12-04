@@ -130,12 +130,12 @@ Windows; they are written anew for Android, with none of DashX360's code or artw
   off. Left / right or LB / RB change tab, up / down move, A chooses, B (or the chord again) closes.
 - **Game art**: X, or a long press, on a game opens its menu: play, details, pin and **game art**.
   Game art has the places to look along the top (LB / RB): **SteamGridDB**, **XboxUnity** (the
-  cover library Aurora uses), the **Xbox Marketplace** and **your files**. Under them are the
+  cover library Aurora uses) and **your files**. Under them are the
   game's two pictures: its **Box Art**, shown in my games & apps and on the small tiles, and its
   **Hero**, shown on the game's tiles on the dashboard (my games & apps keeps the box art). A on one lists what the chosen place has for
   it, side by side as it will look (a cover that comes as a whole case is cut down to its front),
   and you pick one; with your files you choose a picture of yours. X clears it.
-  XboxUnity and the marketplace are looked up by the game's Title ID and have covers only: for the
+  XboxUnity is looked up by the game's Title ID and has covers only: for the
   Hero they offer those covers, a band across the middle of the front filling the big tile.
   SteamGridDB finds the game by its name and has real wide heroes as well as box art; it needs an API key of your own, free with a
   SteamGridDB account (Preferences → API), typed in under the pictures (shown as dots unless the

@@ -66,11 +66,10 @@ import xendroid.compose.ui.design.XdText
 import xendroid.compose.ui.design.focusRing
 import xendroid.compose.ui.design.xdRound
 
-/** Where the game art screen looks: three places online, or the player's own files. */
+/** Where the game art screen looks: two places online, or the player's own files. */
 private enum class ArtSource(val label: Int, val icon: ImageVector) {
     STEAMGRIDDB(R.string.x360_art_src_sgdb, XdIcons.grid),
     UNITY(R.string.x360_boxart_src_unity, XdIcons.cloud),
-    MARKETPLACE(R.string.x360_boxart_src_market, XdIcons.box),
     FILES(R.string.x360_art_src_files, XdIcons.folder),
 }
 
@@ -79,7 +78,7 @@ private enum class ArtSlot { BOX, HERO }
 
 /**
  * A game's art (X, or a long press, on a game → "game art"): where to look along the top (LB / RB:
- * SteamGridDB, XboxUnity, the Xbox Marketplace or your files), and under it the game's two
+ * SteamGridDB, XboxUnity or your files), and under it the game's two
  * pictures: its **box art** (my games & apps and the small tiles) and its **hero** (the big tiles
  * of home). A picks the one to change from the chosen place; X clears it.
  */
@@ -210,7 +209,6 @@ internal fun X360GameArt(
                                 key, name, if (slot == ArtSlot.BOX) SteamGridDb.Kind.GRID else SteamGridDb.Kind.HERO,
                             )
                             ArtSource.UNITY -> titleId?.let { BoxArtScraper.unity(it) }.orEmpty()
-                            ArtSource.MARKETPLACE -> titleId?.let { listOf(BoxArtScraper.marketplace(it)) }.orEmpty()
                             ArtSource.FILES -> emptyList()
                         }
                     }.recoverCatching {
@@ -394,7 +392,7 @@ private fun X360ArtChoices(
     val scope = rememberCoroutineScope()
     val c = Xd.colors
     var choices by remember { mutableStateOf<List<BoxArtScraper.Candidate>?>(null) }
-    // The pictures that didn't load (the marketplace's address is a guess, some are gone).
+    // The pictures that didn't load (some covers are gone from where they were listed).
     val broken = remember { mutableStateListOf<String>() }
     var saving by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
@@ -475,7 +473,6 @@ private fun Choice(
         Text(
             stringResource(when (choice.source) {
                 BoxArtScraper.Source.STEAMGRIDDB -> R.string.x360_art_src_sgdb
-                BoxArtScraper.Source.MARKETPLACE -> R.string.x360_boxart_src_market
                 BoxArtScraper.Source.UNITY -> R.string.x360_boxart_src_unity
             }),
             style = XdText.label, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis,
