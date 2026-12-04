@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
+import xendroid.compose.ui.design.drawMetroWash
 import xendroid.compose.ui.design.ButtonGlyph
 import xendroid.compose.ui.design.XdIcons
 import xendroid.compose.ui.design.rememberCoverColors
@@ -95,15 +96,7 @@ internal fun X360Background(modifier: Modifier = Modifier) {
         modifier
             .fillMaxSize()
             .background(xendroid.compose.ui.design.MetroBackdrop)
-            .drawBehind {
-                drawRect(
-                    Brush.radialGradient(
-                        listOf(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0f)),
-                        center = Offset(size.width * 0.16f, size.height * 0.02f),
-                        radius = size.maxDimension * 0.7f,
-                    ),
-                )
-            },
+            .drawBehind { drawMetroWash() },
     )
 }
 
@@ -223,8 +216,8 @@ internal fun X360TileView(
     modifier: Modifier = Modifier,
 ) {
     val cell = m.cell(spec.cell)
-    val width = m.w(cell.w)
-    val height = m.h(cell.h)
+    val width = m.width(cell)
+    val height = m.height(cell)
     if (spec.look is X360Look.Search) {
         // The search bar: a thin white bar across its row, in the middle of it.
         val bar = height * 0.36f
@@ -238,7 +231,7 @@ internal fun X360TileView(
     X360FocusBox(focused, m, spec.look.spoken, onTap, onLongPress, modifier.size(width, height), pivotTop = cell.row == 0) {
         when (val look = spec.look) {
             is X360Look.Action -> ActionBody(spec.key, look, m, width, height)
-            is X360Look.GameArt -> GameBody(look, m)
+            is X360Look.GameArt -> if (look.list) GameRowBody(look, m) else GameBody(look, m)
             is X360Look.Avatar -> AvatarBody(look, m)
             is X360Look.Search -> SearchBody(look, m, width, height)
             is X360Look.Note -> NoteBody(look, m)
@@ -254,7 +247,7 @@ private fun ActionBody(key: String, look: X360Look.Action, m: X360Metrics, width
     val revision = X360Custom.revision
     val picture = remember(revision, key) { X360Custom.tileImage(context, key) }
     val label = remember(revision, key) { X360Custom.tileTitle(context, key) } ?: look.label
-    Box(Modifier.fillMaxSize().background(look.color)) {
+    Box(Modifier.fillMaxSize().background(if (look.light) X360Colors.tileLight else look.color)) {
         if (picture != null) {
             AsyncImage(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))))
@@ -269,14 +262,42 @@ private fun ActionBody(key: String, look: X360Look.Action, m: X360Metrics, width
             Icon(
                 look.icon, null,
                 Modifier.align(Alignment.Center).offset(y = -(m.labelSize * 0.6f)).size(minOf(width, height) * 0.34f),
-                tint = Color.White,
+                tint = if (look.light) X360Colors.inkSoft else Color.White,
             )
         }
-        Column(Modifier.align(Alignment.BottomStart).padding(start = pad, end = pad, bottom = pad * 0.8f)) {
+        // A light tile names itself on a dark strip along its foot.
+        val strip = look.light && picture == null
+        Column(
+            Modifier.align(Alignment.BottomStart).then(
+                if (strip) Modifier.fillMaxWidth().background(X360Colors.tileLightCap).padding(horizontal = pad, vertical = pad * 0.6f)
+                else Modifier.padding(start = pad, end = pad, bottom = pad * 0.8f),
+            ),
+        ) {
             look.detail?.let {
                 Text(it, style = x360Style(m.captionSize), color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(label, style = x360Style(m.labelSize), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** A game as a line of a list, on a light tile: its cover small at the left, its title and a line beside it. */
+@Composable
+private fun GameRowBody(look: X360Look.GameArt, m: X360Metrics) {
+    val pad = m.pad
+    Row(
+        Modifier.fillMaxSize().background(X360Colors.tileLight).padding(pad),
+        horizontalArrangement = Arrangement.spacedBy(pad),
+    ) {
+        Box(Modifier.fillMaxHeight().aspectRatio(0.74f, matchHeightConstraintsFirst = true).background(Color(0xFFC9CECD))) {
+            GameArtImage(look.art, Modifier.fillMaxSize())
+        }
+        Column(Modifier.weight(1f)) {
+            Text(look.title, style = x360Style(m.labelSize), color = X360Colors.ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            look.line?.let {
+                Text(it, style = x360Style(m.captionSize), color = X360Colors.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = pad * 0.4f))
+            }
         }
     }
 }
@@ -340,18 +361,21 @@ private fun AvatarBody(look: X360Look.Avatar, m: X360Metrics) {
     val name = if (onPicture) X360Colors.text else X360Colors.ink
     val line = if (onPicture) X360Colors.textSoft else X360Colors.inkSoft
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0f), Color.White.copy(alpha = 0.08f)))))
         if (maxWidth > maxHeight * 1.2f) {
             // The page's stage, as the console set it: the name and the player's line at the top
             // left, the player standing beside them.
             // High on the page the floor is still charcoal, so these are white with a soft shadow
             // (the dark ink above is for the portrait layout, which sets them on the light floor).
             val shade = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 2f), 6f)
-            Column(Modifier.align(Alignment.TopStart).padding(start = pad * 1.3f, top = pad).widthIn(max = maxWidth * 0.33f)) {
-                Text(look.name, style = x360Style(m.tagSize * 1.5f, FontWeight.Light).copy(shadow = shade), color = X360Colors.text,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(look.line, style = x360Style(m.subSize).copy(shadow = shade), color = X360Colors.text.copy(alpha = 0.82f),
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.align(Alignment.TopStart).padding(start = pad * 1.3f, top = pad).widthIn(max = maxWidth * 0.4f),
+                horizontalArrangement = Arrangement.spacedBy(pad * 0.8f)) {
+                if (look.picture != null) X360Gamerpic(look.picture, Modifier.size(m.picSize * 1.15f).border(1.dp, Color.White.copy(alpha = 0.85f)))
+                Column(Modifier.weight(1f, fill = false)) {
+                    Text(look.name, style = x360Style(m.tagSize * 1.5f, FontWeight.Light).copy(shadow = shade), color = X360Colors.text,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(look.line, style = x360Style(m.subSize).copy(shadow = shade), color = X360Colors.text.copy(alpha = 0.82f),
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
             X360Figure(
                 Modifier.align(Alignment.BottomStart).padding(start = maxWidth * 0.37f, bottom = pad * 0.4f).fillMaxHeight(0.88f)
@@ -362,9 +386,13 @@ private fun AvatarBody(look: X360Look.Avatar, m: X360Metrics) {
                 Modifier.align(Alignment.TopCenter).padding(top = pad).fillMaxHeight(0.72f)
                     .aspectRatio(0.5f, matchHeightConstraintsFirst = true),
             )
-            Column(Modifier.align(Alignment.BottomStart).padding(pad)) {
-                Text(look.name, style = x360Style(m.tagSize * 1.3f, FontWeight.Light), color = name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(look.line, style = x360Style(m.subSize), color = line, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.align(Alignment.BottomStart).padding(pad), horizontalArrangement = Arrangement.spacedBy(pad * 0.8f),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (look.picture != null) X360Gamerpic(look.picture, Modifier.size(m.picSize).border(1.dp, name.copy(alpha = 0.6f)))
+                Column(Modifier.weight(1f, fill = false)) {
+                    Text(look.name, style = x360Style(m.tagSize * 1.3f, FontWeight.Light), color = name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(look.line, style = x360Style(m.subSize), color = line, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }
@@ -471,9 +499,24 @@ internal fun X360Tabs(
     }
 }
 
+/**
+ * The player's picture as the profile screen set it, cropped square; the console's green tile with
+ * a person on it when they have none (or while it loads).
+ */
+@Composable
+internal fun X360Gamerpic(picture: Any?, modifier: Modifier = Modifier) {
+    BoxWithConstraints(
+        modifier.background(Brush.linearGradient(listOf(X360Colors.green, X360Colors.greenDeep))),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(XdIcons.user, null, Modifier.size(minOf(maxWidth, maxHeight) * 0.62f), tint = Color.White)
+        if (picture != null) AsyncImage(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    }
+}
+
 /** The player's corner, top right on every channel: their name and a line, then their picture. */
 @Composable
-internal fun X360Profile(m: X360Metrics, name: String, line: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun X360Profile(m: X360Metrics, name: String, line: String, onClick: () -> Unit, modifier: Modifier = Modifier, picture: Any? = null) {
     Row(
         modifier
             .pointerInput(onClick) { detectTapGestures { onClick() } }
@@ -484,12 +527,7 @@ internal fun X360Profile(m: X360Metrics, name: String, line: String, onClick: ()
             Text(name, style = x360Style(m.tagSize), color = X360Colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(line, style = x360Style(m.subSize), color = X360Colors.textSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Box(
-            Modifier.size(m.picSize).background(Brush.linearGradient(listOf(X360Colors.green, X360Colors.greenDeep))),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(XdIcons.user, null, Modifier.size(m.picSize * 0.62f), tint = Color.White)
-        }
+        X360Gamerpic(picture, Modifier.size(m.picSize))
     }
 }
 

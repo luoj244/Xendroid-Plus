@@ -37,6 +37,9 @@ internal object X360Colors {
     /** Placeholders and empty states: a sheet of frosted glass over the background. */
     val panel = Color(0x24FFFFFF)
     val gameBase = Color(0xFF262A28)
+    /** The light tiles of the games page, and the dark strip with the name along the foot of one. */
+    val tileLight = Color(0xFFEEF0EF)
+    val tileLightCap = Color(0xFF5C6160)
     /** The dashboard's floor: charcoal at the top, grey through the middle, near white at the foot. */
     val floorTop = xendroid.compose.ui.design.MetroFloorTop
     val floorMid = xendroid.compose.ui.design.MetroFloorMid
@@ -125,6 +128,12 @@ internal class X360Metrics private constructor(
 
     /** A tile's cell as this orientation lays it out. */
     fun cell(c: X360Cell): X360Cell = if (portrait) c.transposed() else c
+
+    /** A cell's left, top, width and height, whatever steps it is counted in (see [X360Cell]). */
+    fun left(c: X360Cell): Dp = canvasX + margin + (cellW + gap) * (c.col.toFloat() / c.sx)
+    fun top(c: X360Cell): Dp = canvasY + gridTop + (cellH + gap) * (c.row.toFloat() / c.sy)
+    fun width(c: X360Cell): Dp = (cellW + gap) * (c.w.toFloat() / c.sx) - gap
+    fun height(c: X360Cell): Dp = (cellH + gap) * (c.h.toFloat() / c.sy) - gap
 
     fun x(col: Int): Dp = canvasX + margin + (cellW + gap) * col
     fun y(row: Int): Dp = canvasY + gridTop + (cellH + gap) * row

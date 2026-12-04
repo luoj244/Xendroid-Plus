@@ -369,9 +369,33 @@ class GameLibraryViewModel(
         }
     }
 
+    /** The player the Xbox 360 Experience shows: who plays as P1, and whether and when their picture was last written (a new picture changes [avatarStamp]). */
+    data class ActivePlayer(val xuid: String, val gamertag: String, val hasAvatar: Boolean, val avatarStamp: Long)
+
+    private val _activePlayer = MutableStateFlow<ActivePlayer?>(null)
+    val activePlayer: StateFlow<ActivePlayer?> = _activePlayer.asStateFlow()
+
     private fun refreshActiveProfile() {
         val xuid = configuredXuid()
-        _activeProfile.value = localProfiles().firstOrNull { it.xuid.equals(xuid, ignoreCase = true) }?.gamertag
+        val mine = EmulatorRuntime.emulator
+            ?.list_profiles(ContentPaths.contentRoot().absolutePath)
+            ?.toList().orEmpty()
+            .firstOrNull { it.xuid.equals(xuid, ignoreCase = true) }
+        _activeProfile.value = mine?.let { it.gamertag.orEmpty() }
+        _activePlayer.value = mine?.let {
+            val tile = xendroid.compose.core.ProfilePaths.tile64Path(it.xuid)
+            ActivePlayer(it.xuid, it.gamertag.orEmpty(), it.hasAvatar, if (it.hasAvatar) tile.lastModified() else 0L)
+        }
+    }
+
+    /** Reads who plays again: a profile renamed or given a picture in its own screen shows when the dashboard comes back. */
+    fun refreshPlayer() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                EmulatorRuntime.ensureLoaded()
+                refreshActiveProfile()
+            }.onFailure { Log.w("GameLibrary", "Reading the active profile failed", it) }
+        }
     }
 
     /** U11: launch as the configured profile, or ask (see [xendroid.compose.data.ProfilePick]).
@@ -766,16 +790,25 @@ class GameLibraryViewModel(
      * (a set's discs share one). [onProgress] hears (done, of); returns how many were found and
      * how many were looked for.
      */
-    suspend fun findAllBoxArt(games: List<Game>, onProgress: (Int, Int) -> Unit = { _, _ -> }): Pair<Int, Int> {
-        val titles = games.filter { CoverStore.normalize(it.titleId) != null && !hasCustomCover(it) }
-            .distinctBy { CoverStore.normalize(it.titleId) }
+    suspend fun findAllBoxArt(games: List<Game>, onProgress: (Int, Int) -> Unit = { _, _ -> }): BoxArtSweep {
+        val withId = games.filter { CoverStore.normalize(it.titleId) != null }.distinctBy { CoverStore.normalize(it.titleId) }
+        val titles = withId.filter { !hasCustomCover(it) }
         var found = 0
         titles.forEachIndexed { i, g ->
             if (findBoxArt(g).isSuccess) found++
             onProgress(i + 1, titles.size)
         }
-        return found to titles.size
+        return BoxArtSweep(found = found, looked = titles.size, hadOne = withId.size - titles.size,
+            noId = games.count { CoverStore.normalize(it.titleId) == null })
     }
+
+    /**
+     * What a sweep for box art came to: [found] of the [looked] titles that were asked for; [hadOne]
+     * were left alone because the player already has a cover for them, and [noId] games have no
+     * Title ID to ask by. Nothing was looked for when [looked] is 0, which is not the same as
+     * nothing being found.
+     */
+    data class BoxArtSweep(val found: Int, val looked: Int, val hadOne: Int, val noId: Int)
 
     suspend fun clearCustomCover(game: Game) {
         withContext(Dispatchers.IO) {

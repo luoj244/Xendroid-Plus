@@ -27,7 +27,10 @@ the game sheet, profiles, content, controls, drivers, dialogs and the in-game me
   The selected tile grows to 1.08× (less on a tile so big that would climb over its neighbours, like the player on the social page), lifts on a shadow, gets a white frame, a quick flash and a
   sheen in its corner.
 - **A dark theme**: a charcoal gradient falling to near black, a faint light from the upper left,
-  the player's name, line and picture in the top right corner of every channel.
+  the player's name, line and picture in the top right corner of every channel. The picture is the one
+  set in the profile's own screen (a green tile with a person until there is one); it is the same in the
+  Guide and beside the name on the social page, and the name and picture are read again each time the
+  dashboard comes back in front, so a renamed profile or a new picture shows at once.
 - **Motion**: channels slide with a long settle and their columns trail slightly (parallax); the
   tiles fly in column by column when the dashboard appears; drilling into "my games & apps" zooms
   through, coming back settles the dashboard behind it.
@@ -38,7 +41,7 @@ the game sheet, profiles, content, controls, drivers, dialogs and the in-game me
   different one each day), "my games & apps", three more of your games and updates & DLC. A short
   library leaves the app's own tiles (game folders, controller test, content) in the game slots.
 - **Every channel full**: the 2012 update fitted nine to twelve tiles on each channel, so games,
-  apps and settings use all five columns too. Social is laid out as the console's social page was:
+  apps and settings use all five columns too (games is the exception, laid out as that page was; see its row below). Social is laid out as the console's social page was:
   three green tiles stacked down the left, the player standing on the rest of the page.
 - **Startup**: when the experience opens (each app start, and when it is turned on), streaks of
   green light cross a dark screen, meet in a line and the app's mark rises out of the glow before
@@ -78,13 +81,15 @@ the game sheet, profiles, content, controls, drivers, dialogs and the in-game me
 | --- | --- |
 | search | A dark search bar across the whole width, as Bing's was (name or Title ID); the matching games under it once you type. Its keyboard follows the console's: the text on top, a–z with the numbers beside them, Cursor (LB, with an arrow) / Symbols (LT) / Caps (L3) and Cursor (RB) / Accents (RT) / Done down the sides, each with its button drawn as on the console, Backspace and Space at the foot; X backspace, Y space, LB / RB move the cursor, LT symbols, RT accents, L3 caps, Start done, B closes |
 | home | Continue (plays the last game you played), my pins, recent, the game you were playing big in the middle, and five more games or the app's own tiles |
-| social | Three tiles down the left: who plays (profiles, sign in/switch/create), phone as controller, controls (which holds the controller test and the key mapping); the player's name and line at the top left of the stage and the mannequin standing on it. Time played is in the player's line; the controller test, touch controls and most played game are on the apps and games channels |
-| games | Most played game, search, my games & apps, pins, recent, a collection (or game folders), install content, updates & DLC, three more games |
+| social | Three tiles down the left: who plays (profiles, sign in/switch/create), phone as controller, controls (which holds the controller test and the key mapping); the player's picture, name and line at the top left of the stage and the mannequin standing on it. Time played is in the player's line; the controller test, touch controls and most played game are on the apps and games channels |
+| games | As the 2012 games page was laid out: three green tiles down the left (my games & apps, pins, search games); two columns of bigger tiles beside them, a column and a half wide and a row and a half tall (your most played game, then three more of yours); and three lighter tiles down the right (two more games as lines of a list, with their small cover, and recent). A short library leaves install content, updates & DLC and game folders in the big slots, and controller test and phone as controller in the right ones. A collection is chosen under show me in my games & apps |
 | apps | Updates & DLC, install content, GPU drivers, controls, touch controls, diagnostics, compare runs, user data, app updates, about, game folders, phone as controller, controller test |
 | settings | System (Settings), preferences (Interface), profile, language, data & backup, game folders, GPU drivers, **standard interface** (turns the experience off), about, sounds on/off, app updates, controls, **turn off** (closes the app, as the console's tile switched it off) |
 
 Pins are the library's favorites; "my games & apps" is the whole library with the filters on the
-left (all games, pins, recent, each collection). Games start through the library's own launch flow
+left (all games, pins, recent, each collection). It sits on the same background as home (or the
+picture you chose for it), as does every other page of the experience, and shows about five cards
+whole with the next one cut off at each edge, the chosen card in the middle. Games start through the library's own launch flow
 (`GameActions.play`: who plays, multi-XEX picks, content still on the disc) and its dialogs; X opens
 the existing game sheet. Every other tile opens the app's existing screen, and Back returns to the
 dashboard. The setup assistant still runs in the standard library (first run, or from About) and
@@ -140,6 +145,9 @@ Windows; they are written anew for Android, with none of DashX360's code or artw
   pins and home; **profile** has who plays, phone as controller, controller test, controls and
   touch controls; **settings** has system, preferences, sounds on/off, standard interface and turn
   off. Left / right or LB / RB change tab, up / down move, A chooses, B (or the chord again) closes.
+  The chord works in either order, and Select or Start pressed alone do nothing on the dashboard:
+  it takes them itself, because Android turns a gamepad button nobody handled into a confirm press
+  (which launched the game under the cursor when Start came first).
 - **Game art**: X, or a long press, on a game opens its menu: play, details, pin and **game art**.
   Game art has the places to look along the top (LB / RB): **SteamGridDB**, **XboxUnity** (the
   cover library Aurora uses) and **your files**. Under them are the
@@ -154,7 +162,7 @@ Windows; they are written anew for Android, with none of DashX360's code or artw
   eye is pressed). It is stored encrypted with a key held in the Android Keystore, in its own
   preferences file that Android's backup and device transfer leave out, as does the experience's
   export; it is only ever sent to steamgriddb.com, over HTTPS. The Guide's **find box art for all games** takes the first cover found for each
-  game that has none of yours yet.
+  game that has none of yours yet; it says so when every game already has one, or has no Title ID to look it up by, instead of "0 of 0 found".
 - **Your own tiles**: X, or a long press, on one of the app's tiles opens a sheet to give it a picture and a name of your own. It still opens the
   same thing; **Reset** gives it back the dashboard's look.
 - **Background** (Settings → Interface): a picture of yours behind the tiles, darkened by **Background

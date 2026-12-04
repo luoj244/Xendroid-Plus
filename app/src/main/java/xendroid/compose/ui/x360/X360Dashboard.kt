@@ -152,7 +152,18 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     val sort by viewModel.sort.collectAsStateWithLifecycle()
     val coverRevision by viewModel.coverRevision.collectAsStateWithLifecycle()
     val gamertag by viewModel.activeProfile.collectAsStateWithLifecycle()
+    val player by viewModel.activePlayer.collectAsStateWithLifecycle()
+    // The player's picture as the profile screen saved it; its stamp changes with the file, so a new one replaces the old at once.
+    val profilePicture: Any? = remember(player) {
+        player?.takeIf { it.hasAvatar }?.let { p ->
+            val file = xendroid.compose.core.ProfilePaths.tile64Path(p.xuid)
+            coil.request.ImageRequest.Builder(context).data(file).memoryCacheKey("x360-gamerpic:${file.path}:${p.avatarStamp}").build()
+        }
+    }
     val actions = rememberGameActions(viewModel, compressVm, links.onInstallFromDisc)
+
+    // Select + Start held together, as the guide's chord on pads without a guide button.
+    val held = remember { HashSet<Int>() }
 
     // As the library does: a return to the app looks for games added meanwhile.
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -162,6 +173,12 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
             if (event == Lifecycle.Event.ON_START) {
                 if (firstStart) firstStart = false else viewModel.refresh()
             }
+            // Who plays is read again each time the dashboard is back in front: the profile may
+            // have been renamed or given a picture in its own screen meanwhile.
+            if (event == Lifecycle.Event.ON_RESUME) viewModel.refreshPlayer()
+            // A button let go while the app was away is never seen let go: forget what was held, or
+            // the next lone press would look like the second half of the chord.
+            if (event == Lifecycle.Event.ON_PAUSE) held.clear()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -245,14 +262,14 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
         turnOff = { context.findActivity()?.finish() },
         links = links,
     )
-    val pages = x360Pages(data, state, art, gamertag, query, pageActions)
+    val pages = x360Pages(data, state, art, gamertag?.ifBlank { null }, query, pageActions, profilePicture)
     // News: the library's games arriving (the first scan finding them, or games added since).
     var gamesKnown by remember { mutableStateOf(games.size) }
     LaunchedEffect(games.size, booting) {
         if (!booting && games.size > gamesKnown) sound(X360Sound.NOTIFY)
         gamesKnown = games.size
     }
-    val profileName = gamertag ?: stringResource(R.string.x360_player)
+    val profileName = gamertag?.ifBlank { null } ?: stringResource(R.string.x360_player)
     val profileLine = x360ProfileLine(context.resources, data)
     val tabLabels = X360Channel.entries.map { stringResource(it.label) }
     val guideTabs = x360GuideTabs(
@@ -265,9 +282,18 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                 findingAll = true
                 toast.show(context.getString(R.string.x360_boxart_all_start))
                 scope.launch {
-                    val (found, of) = viewModel.findAllBoxArt(games)
+                    val sweep = viewModel.findAllBoxArt(games)
                     findingAll = false
-                    toast.show(context.getString(R.string.x360_boxart_all_done, found, of))
+                    // Nothing looked for (every game has a cover of yours, or none has an id) is said
+                    // as that, not as "0 of 0 found".
+                    toast.show(
+                        when {
+                            sweep.looked == 0 && sweep.hadOne == 0 && sweep.noId > 0 -> context.getString(R.string.x360_boxart_all_noid)
+                            sweep.looked == 0 -> context.getString(R.string.x360_boxart_all_have)
+                            sweep.found == 0 -> context.getString(R.string.x360_boxart_all_none, sweep.looked)
+                            else -> context.getString(R.string.x360_boxart_all_done, sweep.found, sweep.looked)
+                        },
+                    )
                 }
             }
         },
@@ -277,9 +303,6 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
         sound(X360Sound.OPEN)
         guideOpen = true
     }
-    // Back + Start held together, as the guide's chord on pads without a guide button.
-    val held = remember { HashSet<Int>() }
-
     ConsoleImmersive()
     ConsoleVolumeButtons()
     // B goes back to home (from another channel, or from the channel names); on home the app's
@@ -314,7 +337,11 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                             return@onPreviewKeyEvent true
                         }
                     } else if (e.type == KeyEventType.KeyUp) held -= code
-                    false
+                    // Whichever of the two goes down first is taken here, never left for Android: it
+                    // turns a gamepad button nobody handled into a confirm press, which launched the
+                    // game under the cursor when Start came before Select. A dialog or the search
+                    // keyboard keeps its own use of Start.
+                    !(editing || customizing != null || gameMenu != null || artPicker != null)
                 }
                 AndroidKeyEvent.KEYCODE_BUTTON_MODE -> {
                     if (!guideOpen && e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) { openGuide(); true } else false
@@ -351,6 +378,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                             entry = entry,
                             profileName = profileName,
                             profileLine = profileLine,
+                            profilePicture = profilePicture,
                             paused = editing || booting || guideOpen || customizing != null || gameMenu != null || artPicker != null,
                             onChannel = goTo,
                             onHeaderFocused = { headerFocused = it },
@@ -376,7 +404,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                         )
                     }
                 }
-                if (guideOpen) X360Guide(m, profileName, profileLine, guideTabs, onClose = { guideOpen = false })
+                if (guideOpen) X360Guide(m, profileName, profileLine, guideTabs, onClose = { guideOpen = false }, profilePicture = profilePicture)
             }
             if (editing) X360Keyboard(query, { typed ->
                 sound(X360Sound.KEY)
@@ -437,6 +465,7 @@ private fun X360Channels(
     entry: Animatable<Float, AnimationVector1D>,
     profileName: String,
     profileLine: String,
+    profilePicture: Any?,
     /** The search keyboard or the startup has the keys; the channels take them back after. */
     paused: Boolean,
     onChannel: (Int) -> Unit,
@@ -466,7 +495,8 @@ private fun X360Channels(
     val current = pages.getOrNull(channel)
     val currentSpec = current?.let { page -> focusKey(page)?.let { k -> page.tiles.firstOrNull { it.key == k } } }
 
-    fun cells(page: X360Page) = page.tiles.map { m.cell(it.cell) }
+    // In quarter steps, so channels laid on different grids can be moved between.
+    fun cells(page: X360Page) = page.tiles.map { m.cell(it.cell).normalized() }
     // Home's bigger grid.
     val wideM = remember(m) { m.wide() }
 
@@ -606,6 +636,8 @@ private fun X360Channels(
                     val pm = if (page.wide) wideM else m
                     for (spec in page.tiles) {
                         val cell = pm.cell(spec.cell)
+                        // The column it stands in, whole or part of one.
+                        val column = cell.col.toFloat() / cell.sx
                         key(spec.key) {
                             X360TileView(
                                 spec = spec,
@@ -617,13 +649,13 @@ private fun X360Channels(
                                     spec.onDetails?.invoke() ?: onCustomize(spec)
                                 },
                                 modifier = Modifier
-                                    .offset(pm.x(cell.col), pm.y(cell.row))
+                                    .offset(pm.left(cell), pm.top(cell))
                                     .graphicsLayer {
                                         // Columns trail a little while a channel slides, and fly in at first.
                                         val delta = i - position.value
-                                        val t = ((entry.value * X360_ENTRY_MS - cell.col * X360_ENTRY_STAGGER_MS) / X360_ENTRY_TILE_MS).coerceIn(0f, 1f)
+                                        val t = ((entry.value * X360_ENTRY_MS - column * X360_ENTRY_STAGGER_MS) / X360_ENTRY_TILE_MS).coerceIn(0f, 1f)
                                         val arrived = X360Ease.transform(t)
-                                        translationX = delta * cell.col * parallaxPx + (1f - arrived) * entryPx
+                                        translationX = delta * column * parallaxPx + (1f - arrived) * entryPx
                                         alpha = arrived
                                     },
                             )
@@ -638,7 +670,7 @@ private fun X360Channels(
             modifier = Modifier.offset(m.canvasX + m.margin, m.canvasY + m.tabTop).width(m.canvasW - m.margin * 2),
         )
         X360Profile(
-            m, profileName, profileLine, onClick = onProfile,
+            m, profileName, profileLine, onClick = onProfile, picture = profilePicture,
             modifier = Modifier.align(Alignment.TopEnd).padding(end = m.canvasX + m.margin, top = m.canvasY + m.profileTop),
         )
         // The pad's buttons along the foot, under the grid: A select, B back, X details, and Select + Start

@@ -437,10 +437,10 @@ private fun LibraryEmpty(
         NoVulkanScreen(onQuit = { (context as? Activity)?.finish() })
         return
     }
-    val c = Xd.colors
     // The library's own menu (folders, assistant, updates) stays at hand while it is empty.
     XdSingleScreen(title = stringResource(R.string.lib_title), area = XdArea.GAMES, headIcon = XdIcons.grid, scroll = false,
         actions = { xendroid.compose.ui.design.XdIconButton(XdIcons.more, stringResource(R.string.lib_more), onMenu) }) {
+        val c = Xd.colors
         Box(Modifier.fillMaxSize().xdBackdrop(c), contentAlignment = Alignment.Center) {
             Column(Modifier.widthIn(max = 520.dp).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {

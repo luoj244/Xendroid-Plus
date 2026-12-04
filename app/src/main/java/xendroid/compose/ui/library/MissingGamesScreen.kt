@@ -61,7 +61,6 @@ fun MissingGamesScreen(
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
-    val c = Xd.colors
     XdSingleScreen(
         title = stringResource(R.string.missing_title),
         subtitle = gamesText(missing.size),
@@ -69,6 +68,7 @@ fun MissingGamesScreen(
         headIcon = XdIcons.inbox,
         actions = { XdButton(stringResource(R.string.lib_menu_folders), onFolders, kind = XdButtonKind.GHOST, size = XdButtonSize.SM, icon = XdIcons.folder) },
     ) {
+        val c = Xd.colors
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (missing.isEmpty()) XdEmpty(stringResource(R.string.missing_none))
             else BoxWithConstraints {

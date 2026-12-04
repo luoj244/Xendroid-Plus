@@ -56,6 +56,8 @@ internal fun x360Pages(
     gamertag: String?,
     query: String,
     a: X360PageActions,
+    /** The player's picture (a file, or a request for it), if they set one. */
+    picture: Any? = null,
 ): List<X360Page> {
     val res = LocalContext.current.resources
     val now = System.currentTimeMillis()
@@ -66,8 +68,8 @@ internal fun x360Pages(
             DateUtils.getRelativeTimeSpanString(it.lastPlayedAt, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString())
     } ?: s(R.string.x360_not_played)
 
-    fun game(key: String, g: Game, cell: X360Cell, big: Boolean = false, line: String? = gameLine(g)) = X360TileSpec(
-        key, cell, X360Look.GameArt(g, art(g), g.name, line, big),
+    fun game(key: String, g: Game, cell: X360Cell, big: Boolean = false, line: String? = gameLine(g), list: Boolean = false) = X360TileSpec(
+        key, cell, X360Look.GameArt(g, art(g), g.name, line, big, list),
         onActivate = { a.play(g) }, onDetails = { a.details(g) }, onPin = { a.pin(g) }, selectFirst = true,
         sound = X360Sound.LAUNCH,
     )
@@ -75,12 +77,12 @@ internal fun x360Pages(
     /** A green tile. A: the select sound, whichever tile it is; only one that starts a game says [sound] otherwise. */
     fun action(
         key: String, cell: X360Cell, label: String, icon: ImageVector, detail: String? = null,
-        thumbs: List<Any> = emptyList(), sound: X360Sound = X360Sound.SELECT, go: () -> Unit,
-    ) = X360TileSpec(key, cell, X360Look.Action(label, icon, detail, thumbs), onActivate = go, sound = sound)
+        thumbs: List<Any> = emptyList(), sound: X360Sound = X360Sound.SELECT, light: Boolean = false, go: () -> Unit,
+    ) = X360TileSpec(key, cell, X360Look.Action(label, icon, detail, thumbs, light = light), onActivate = go, sound = sound)
 
     /** A tile that drills into "my games & apps" (or pins, recent, a collection, results). */
     fun panel(key: String, cell: X360Cell, label: String, icon: ImageVector, detail: String? = null,
-              thumbs: List<Any> = emptyList(), go: () -> Unit) = action(key, cell, label, icon, detail, thumbs, go = go)
+              thumbs: List<Any> = emptyList(), light: Boolean = false, go: () -> Unit) = action(key, cell, label, icon, detail, thumbs, light = light, go = go)
 
     /** No game for the big tile yet: still looking, a failed scan, or no folder chosen. */
     fun stateTile(key: String, cell: X360Cell): X360TileSpec = when (state) {
@@ -143,9 +145,9 @@ internal fun x360Pages(
         val daily = pool.getOrNull(((now / DateUtils.DAY_IN_MILLIS) % pool.size.coerceAtLeast(1)).toInt())
         val more = (listOfNotNull(daily) + recent + pins + byName).distinctBy { it.stableId }.filter { it.stableId != hero?.stableId }
         val fillers = listOf<(X360Cell) -> X360TileSpec>(
-            { cell -> panel("home:mine", cell, myGames, XdIcons.grid, detail = count(data.games.size)) { a.openView(LibraryFilter.All, "") } },
+            { cell -> panel("home:mine", cell, myGames, XdIcons.controller, detail = count(data.games.size)) { a.openView(LibraryFilter.All, "") } },
             { cell -> action("home:install", cell, install, XdIcons.download) { a.links.onOpenInstallContent() } },
-            { cell -> action("home:test", cell, s(R.string.x360_controller_test), XdIcons.gamepad) { a.links.onOpenControllerTest() } },
+            { cell -> action("home:test", cell, s(R.string.x360_controller_test), XdIcons.controller) { a.links.onOpenControllerTest() } },
             { cell -> action("home:content", cell, content, XdIcons.box) { a.links.onOpenContent() } },
             { cell -> action("home:phone", cell, s(R.string.x360_phone), XdIcons.phone) { a.links.onOpenPhoneController() } },
         )
@@ -163,35 +165,51 @@ internal fun x360Pages(
             a.links.onOpenProfiles()
         },
         action("social:phone", X360Cell(0, 1), s(R.string.x360_phone), XdIcons.phone) { a.links.onOpenPhoneController() },
-        action("social:controls", X360Cell(0, 2), controls, XdIcons.dpad) { a.links.onOpenControls() },
+        action("social:controls", X360Cell(0, 2), controls, XdIcons.controller) { a.links.onOpenControls() },
         X360TileSpec("social:me", X360Cell(1, 0, 4, 3),
-            X360Look.Avatar(gamertag ?: s(R.string.x360_player), x360ProfileLine(res, data)), onActivate = { a.links.onOpenProfiles() }),
+            X360Look.Avatar(gamertag ?: s(R.string.x360_player), x360ProfileLine(res, data), picture), onActivate = { a.links.onOpenProfiles() }),
     )
 
-    // ---- games: the most played game, the ways into the whole library, and more games.
+    // ---- games, as the 2012 games page laid it out: three green tiles down the left (my games, my
+    // pins, search), two columns of bigger tiles beside them (the game you play most, then more of
+    // yours; each a column and a half wide and a row and a half tall) and three lighter tiles down
+    // the right (two more games as lines of a list, and recent). A short library leaves the app's
+    // own tiles in the game slots. The cells count in quarter columns and half rows.
     val games = buildList {
+        fun at(col: Int, row: Int, w: Int, h: Int) = X360Cell(col, row, w, h, sx = 4, sy = 2)
         val mostPlayed = data.games.filter { data.played(it) != null }.maxByOrNull { data.played(it)?.playedMs ?: 0L }
         val hero = mostPlayed ?: byName.firstOrNull()
+        val heroCell = at(4, 0, 6, 3)
         if (hero != null) {
             val line = mostPlayed?.let { res.getString(R.string.x360_most_played, formatPlayTime(data.played(it)?.playedMs ?: 0L)) } ?: gameLine(hero)
-            add(game("games:hero", hero, X360Cell(0, 0, 2, 2), big = true, line = line))
-        } else add(stateTile("games:hero", X360Cell(0, 0, 2, 2)))
-        add(action("games:search", X360Cell(0, 2, 2, 1), s(R.string.x360_search_games), XdIcons.search) { a.search() })
-        add(panel("games:mine", X360Cell(2, 0), myGames, XdIcons.grid, detail = count(data.games.size)) { a.openView(LibraryFilter.All, "") })
-        add(panel("games:pins", X360Cell(3, 0), pinsLabel, XdIcons.pin, detail = pins.size.takeIf { it > 0 }?.toString()) {
+            add(game("games:hero", hero, heroCell, big = true, line = line))
+        } else add(stateTile("games:hero", heroCell))
+        add(panel("games:mine", at(0, 0, 4, 2), myGames, XdIcons.controller, detail = count(data.games.size)) { a.openView(LibraryFilter.All, "") })
+        add(panel("games:pins", at(0, 2, 4, 2), pinsLabel, XdIcons.pin, detail = pins.size.takeIf { it > 0 }?.toString()) {
             a.openView(LibraryFilter.Favorites, "")
         })
-        add(panel("games:recent", X360Cell(2, 1), recentLabel, XdIcons.clock) { a.openView(LibraryFilter.Recent, "") })
-        val collection = data.collections.firstOrNull()
-        if (collection != null) {
-            add(panel("games:collection", X360Cell(3, 1), collection.name, XdIcons.layers, detail = count(collection.members.size)) {
-                a.openView(LibraryFilter.Collection(collection.name), "")
-            })
-        } else add(action("games:folders", X360Cell(3, 1), folders, XdIcons.folder) { a.links.onOpenGameFolders() })
-        add(action("games:install", X360Cell(2, 2), install, XdIcons.download) { a.links.onOpenInstallContent() })
-        add(action("games:content", X360Cell(3, 2), content, XdIcons.box) { a.links.onOpenContent() })
-        (pins + recent + byName).distinctBy { it.stableId }.filter { it.stableId != hero?.stableId }.take(3)
-            .forEachIndexed { i, g -> add(game("games:g$i", g, X360Cell(4, i))) }
+        add(action("games:search", at(0, 4, 4, 2), s(R.string.x360_search_games), XdIcons.search) { a.search() })
+        val others = (pins + recent + byName).distinctBy { it.stableId }.filter { it.stableId != hero?.stableId }
+        val bigSlots = listOf(at(4, 3, 6, 3), at(10, 0, 6, 3), at(10, 3, 6, 3))
+        val bigFill = listOf<(X360Cell) -> X360TileSpec>(
+            { c -> action("games:install", c, install, XdIcons.download) { a.links.onOpenInstallContent() } },
+            { c -> action("games:content", c, content, XdIcons.box) { a.links.onOpenContent() } },
+            { c -> action("games:folders", c, folders, XdIcons.folder) { a.links.onOpenGameFolders() } },
+        )
+        bigSlots.forEachIndexed { i, c ->
+            val g = others.getOrNull(i)
+            add(if (g != null) game("games:g$i", g, c) else bigFill[i](c))
+        }
+        val lineSlots = listOf(at(16, 0, 5, 2), at(16, 2, 5, 2))
+        val lineFill = listOf<(X360Cell) -> X360TileSpec>(
+            { c -> action("games:test", c, s(R.string.x360_controller_test), XdIcons.controller, light = true) { a.links.onOpenControllerTest() } },
+            { c -> action("games:phone", c, s(R.string.x360_phone), XdIcons.phone, light = true) { a.links.onOpenPhoneController() } },
+        )
+        lineSlots.forEachIndexed { i, c ->
+            val g = others.getOrNull(bigSlots.size + i)
+            add(if (g != null) game("games:g${bigSlots.size + i}", g, c, list = true) else lineFill[i](c))
+        }
+        add(panel("games:recent", at(16, 4, 5, 2), recentLabel, XdIcons.clock, light = true) { a.openView(LibraryFilter.Recent, "") })
     }
 
     // ---- apps: the app's tools, as the console listed its apps.
@@ -199,7 +217,7 @@ internal fun x360Pages(
         action("apps:content", X360Cell(0, 0, 2, 1), content, XdIcons.box) { a.links.onOpenContent() },
         action("apps:install", X360Cell(2, 0), install, XdIcons.download) { a.links.onOpenInstallContent() },
         action("apps:drivers", X360Cell(3, 0), drivers, XdIcons.chip) { a.links.onOpenDrivers() },
-        action("apps:controls", X360Cell(0, 1), controls, XdIcons.gamepad) { a.links.onOpenControls() },
+        action("apps:controls", X360Cell(0, 1), controls, XdIcons.controller) { a.links.onOpenControls() },
         action("apps:touch", X360Cell(1, 1), s(R.string.x360_touch), XdIcons.hand) { a.links.onOpenTouchEditor() },
         action("apps:diagnostics", X360Cell(2, 1, 2, 1), s(R.string.x360_diagnostics), XdIcons.bug) { a.links.onOpenDiagnostics() },
         action("apps:compare", X360Cell(0, 2), s(R.string.x360_compare), XdIcons.ab) { a.links.onOpenBenchmark() },
@@ -208,7 +226,7 @@ internal fun x360Pages(
         action("apps:about", X360Cell(3, 2), about, XdIcons.info) { a.links.onOpenAbout() },
         action("apps:folders", X360Cell(4, 0), folders, XdIcons.folder) { a.links.onOpenGameFolders() },
         action("apps:phone", X360Cell(4, 1), s(R.string.x360_phone), XdIcons.phone) { a.links.onOpenPhoneController() },
-        action("apps:test", X360Cell(4, 2), s(R.string.x360_controller_test), XdIcons.gamepad) { a.links.onOpenControllerTest() },
+        action("apps:test", X360Cell(4, 2), s(R.string.x360_controller_test), XdIcons.controller) { a.links.onOpenControllerTest() },
     )
 
     // ---- settings: system, preferences, profile… and the way back to the standard interface.
@@ -233,7 +251,7 @@ internal fun x360Pages(
         action("settings:sounds", X360Cell(3, 2), s(if (a.soundsOn) R.string.x360_sounds_on else R.string.x360_sounds_off),
             if (a.soundsOn) XdIcons.speaker else XdIcons.mute) { a.toggleSounds() },
         action("settings:updates", X360Cell(4, 0), s(R.string.x360_app_updates), XdIcons.refresh) { a.links.onOpenUpdates() },
-        action("settings:controls", X360Cell(4, 1), controls, XdIcons.gamepad) { a.links.onOpenControls() },
+        action("settings:controls", X360Cell(4, 1), controls, XdIcons.controller) { a.links.onOpenControls() },
         // The console's own tile for switching it off: here, the app closes.
         action("settings:off", X360Cell(4, 2), s(R.string.x360_turn_off), XdIcons.power) { a.turnOff() },
     )

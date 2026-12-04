@@ -105,7 +105,7 @@ enum class XdArea(val label: Int, val optional: Boolean = false) {
         COLLECTIONS -> XdIcons.layers
         CONTENT -> XdIcons.box
         PROFILES -> XdIcons.user
-        CONTROLS -> XdIcons.gamepad
+        CONTROLS -> XdIcons.controller
         DRIVERS -> XdIcons.chip
         SETTINGS -> XdIcons.gear
     }
@@ -342,7 +342,7 @@ private fun MetroTopBar(
 }
 
 /** A screen's background: its colour, or in the Xbox 360 Experience the dashboard's dark grey. */
-fun Modifier.xdBackdrop(c: XdColors): Modifier = if (XdSkin.x360) background(MetroBackdrop) else background(c.bg)
+fun Modifier.xdBackdrop(c: XdColors): Modifier = if (XdSkin.x360) metroBackdrop() else background(c.bg)
 
 /** A heading as the current look writes it: lowercase in the Xbox 360 Experience. */
 fun xdHeading(text: String): String = if (XdSkin.x360) text.lowercase() else text
@@ -703,12 +703,8 @@ private fun SingleBody(
 fun CBackground(art: Any?, modifier: Modifier = Modifier) {
     val c = Xd.colors
     if (XdSkin.x360) {
-        // The dashboard's grey behind every page, the game's art only a faint wash over it.
-        Box(modifier.fillMaxSize().background(MetroBackdrop)) {
-            Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.09f), Color.Transparent), radius = 1500f,
-                center = androidx.compose.ui.geometry.Offset(0f, 0f))))
-            if (art != null) AsyncImage(art, null, Modifier.fillMaxSize().blur(48.dp), contentScale = ContentScale.Crop, alpha = 0.16f)
-        }
+        // The dashboard's own background behind every page (or the picture the player chose for it).
+        Box(modifier.fillMaxSize().metroBackdrop())
         return
     }
     Box(modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF070908), Color(0xFF020303))))) {
@@ -1245,7 +1241,7 @@ fun CGuide(onDismiss: () -> Unit) {
                     }
                     add(Triple(XdIcons.box, R.string.xd_area_content) { nav.area(XdArea.CONTENT) })
                     add(Triple(XdIcons.user, R.string.xd_area_profiles) { nav.area(XdArea.PROFILES) })
-                    add(Triple(XdIcons.gamepad, R.string.xd_area_controls) { nav.area(XdArea.CONTROLS) })
+                    add(Triple(XdIcons.controller, R.string.xd_area_controls) { nav.area(XdArea.CONTROLS) })
                     add(Triple(XdIcons.chip, R.string.xd_area_drivers) { nav.area(XdArea.DRIVERS) })
                     add(Triple(XdIcons.gear, R.string.xd_guide_settings) { nav.area(XdArea.SETTINGS) })
                     add(Triple(XdIcons.bug, R.string.xd_guide_diagnostics) { nav.shortcut(XdShortcut.DIAGNOSTICS) })

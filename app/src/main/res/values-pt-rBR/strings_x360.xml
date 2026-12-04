@@ -179,6 +179,9 @@
     <string name="x360_boxart_all_sub">a primeira capa encontrada para cada jogo que ainda não tem uma sua</string>
     <string name="x360_boxart_all_start">Buscando as capas dos seus jogos</string>
     <string name="x360_boxart_all_done">Capas encontradas para %1$d de %2$d jogos</string>
+    <string name="x360_boxart_all_have">Todos os jogos já têm uma capa sua, então nada foi buscado</string>
+    <string name="x360_boxart_all_noid">Nenhum dos seus jogos tem title id para buscar a capa</string>
+    <string name="x360_boxart_all_none">Nenhuma capa encontrada online para %1$d jogos. Verifique a conexão ou escolha uma capa no menu de cada jogo</string>
     <string name="x360_boxart_pick_title">capa de %1$s</string>
     <string name="x360_boxart_pick_sub">Escolha uma capa. Uma que vem como a caixa inteira é cortada para a frente.</string>
     <string name="x360_boxart_src_unity">xboxunity</string>

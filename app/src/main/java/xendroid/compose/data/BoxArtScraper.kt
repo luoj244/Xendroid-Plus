@@ -123,24 +123,28 @@ object BoxArtScraper {
 
     /** The first of [titleId]'s covers that downloads, as PNG bytes, or null. Blocking. */
     fun find(titleId: String): ByteArray? {
-        // XboxUnity's first few: official and best rated first.
-        return candidates(titleId).take(5).firstNotNullOfOrNull { download(it) }
+        // XboxUnity's first few: official and best rated first (some are gone or not a picture).
+        return candidates(titleId).take(8).firstNotNullOfOrNull { download(it) }
     }
 
-    internal fun get(url: String, auth: String? = null): ByteArray? = runCatching {
+    /**
+     * [url]'s body, or null. [minBytes] drops a body too small to be a picture (an error page); the list of covers
+     * of a game with only one or two is smaller than that and asks for none.
+     */
+    internal fun get(url: String, auth: String? = null, minBytes: Int = 512): ByteArray? = runCatching {
         client.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT)
             .apply { if (auth != null) header("Authorization", "Bearer $auth") }.build()).execute().use { r ->
             if (!r.isSuccessful) return@use null
             val body = r.body ?: return@use null
             if (body.contentLength() > MAX_BYTES) return@use null
-            body.bytes().takeIf { it.size in 512..MAX_BYTES.toInt() }
+            body.bytes().takeIf { it.size in minBytes..MAX_BYTES.toInt() }
         }
     }.getOrNull()
 
     /** XboxUnity's covers of [titleId], official and best rated first. Blocking. */
     fun unity(titleId: String): List<Candidate> {
         val id = titleId.uppercase()
-        val text = get("https://xboxunity.net/Resources/Lib/CoverInfo.php?titleid=$id")?.decodeToString() ?: return emptyList()
+        val text = get("https://xboxunity.net/Resources/Lib/CoverInfo.php?titleid=$id", minBytes = 2)?.decodeToString() ?: return emptyList()
         val covers = runCatching { JSONObject(text).optJSONArray("Covers") }.getOrNull() ?: return emptyList()
         return (0 until covers.length()).mapNotNull { covers.optJSONObject(it) }
             .mapNotNull { c ->

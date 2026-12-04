@@ -5,10 +5,35 @@ import kotlin.math.abs
 /**
  * Where a tile sits on a channel's grid, in cells: its column and row, and how many of each it
  * spans. Channels are written for the console's landscape grid (five columns, three rows).
+ *
+ * A channel that needs tiles a column and a half wide, or a row and a half tall (the games page),
+ * counts in finer steps: [sx] steps to a column and [sy] to a row (1, 2 or 4), and every number
+ * above is then in those steps.
  */
-data class X360Cell(val col: Int, val row: Int, val w: Int = 1, val h: Int = 1) {
+data class X360Cell(
+    val col: Int, val row: Int, val w: Int = 1, val h: Int = 1,
+    val sx: Int = 1, val sy: Int = 1,
+) {
+    init {
+        require(sx > 0 && sy > 0 && FINE % sx == 0 && FINE % sy == 0) { "a cell is counted in whole, half or quarter steps" }
+    }
+
     /** The same tile with columns and rows swapped: portrait lays the landscape grid on its side. */
-    fun transposed(): X360Cell = X360Cell(row, col, h, w)
+    fun transposed(): X360Cell = X360Cell(row, col, h, w, sy, sx)
+
+    /**
+     * The same place counted in quarter columns and quarter rows, so tiles of channels laid on
+     * different steps can be compared: moving between them, and hopping into the next channel.
+     */
+    fun normalized(): X360Cell {
+        val fx = FINE / sx
+        val fy = FINE / sy
+        return X360Cell(col * fx, row * fy, w * fx, h * fy, FINE, FINE)
+    }
+
+    companion object {
+        const val FINE = 4
+    }
 }
 
 enum class X360Dir { LEFT, RIGHT, UP, DOWN }

@@ -108,6 +108,8 @@ internal fun X360Guide(
     profileLine: String,
     tabs: List<X360GuideTab>,
     onClose: () -> Unit,
+    /** The player's picture, if they set one. */
+    profilePicture: Any? = null,
 ) {
     if (tabs.isEmpty()) return
     val sound = LocalX360Sound.current
@@ -208,7 +210,7 @@ internal fun X360Guide(
                 .graphicsLayer { translationY = (1f - slide.value) * m.px(24f).toPx() }
                 .pointerInput(Unit) { detectTapGestures { } },
         ) {
-            GuideHead(m, rememberClockText(), profileName, profileLine)
+            GuideHead(m, rememberClockText(), profileName, profileLine, profilePicture)
             Row(Modifier.fillMaxWidth().height(m.px(bodyH))) {
                 // The tab before this one, its name up the strip.
                 GuideStrip(m, tabs.getOrNull(tab - 1)?.let(headingOf), strip, readsUp = true) { toTab(tab - 1) }
@@ -264,18 +266,18 @@ private fun String.capitalized(): String = replaceFirstChar { it.uppercase() }
 
 /** The top of the blade: the guide's name, the player's tile in the middle, the ring and the time. */
 @Composable
-private fun GuideHead(m: X360Metrics, clock: String, profileName: String, profileLine: String) {
+private fun GuideHead(m: X360Metrics, clock: String, profileName: String, profileLine: String, picture: Any?) {
     val shade = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 4f)
     Box(Modifier.fillMaxWidth().height(m.px(64f)).padding(bottom = m.px(8f))) {
         Text(
             stringResource(R.string.x360_guide_title), style = x360Style(m.px(24f).coerceAtLeast(13.dp), FontWeight.SemiBold).copy(shadow = shade),
             color = Color.White, maxLines = 1, modifier = Modifier.align(Alignment.CenterStart),
         )
-        Box(
-            Modifier.align(Alignment.Center).size(m.px(52f)).border(m.px(2f).coerceAtLeast(1.dp), Color.White).background(X360Colors.green)
+        X360Gamerpic(
+            picture,
+            Modifier.align(Alignment.Center).size(m.px(52f)).border(m.px(2f).coerceAtLeast(1.dp), Color.White)
                 .semantics { contentDescription = "$profileName, $profileLine" },
-            contentAlignment = Alignment.Center,
-        ) { Icon(XdIcons.user, null, Modifier.size(m.px(32f)), tint = Color.White) }
+        )
         Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(m.px(12f)), verticalAlignment = Alignment.CenterVertically) {
             GuideRing(m.px(26f))
             Text(clock, style = x360Style(m.px(22f).coerceAtLeast(12.dp), FontWeight.Light).copy(shadow = shade), color = Color.White, maxLines = 1)
@@ -332,7 +334,7 @@ private fun GuideVerticalText(text: String, style: TextStyle, color: Color, read
 private fun GuideLegend(m: X360Metrics) {
     val swap = LocalSwapConfirm.current
     Row(
-        Modifier.fillMaxWidth().padding(top = m.px(12f)).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = m.px(18f), vertical = m.px(9f)),
+        Modifier.fillMaxWidth().padding(top = m.px(12f)).padding(horizontal = m.px(18f), vertical = m.px(9f)),
         horizontalArrangement = Arrangement.spacedBy(m.px(28f)), verticalAlignment = Alignment.CenterVertically,
     ) {
         GuideHint(m, if (swap) "B" else "A", stringResource(R.string.x360_select))
@@ -400,7 +402,7 @@ internal fun x360GuideTabs(
         X360GuideTab(stringResource(R.string.x360_profile), isPlayer = true, items = listOf(
             X360GuideItem(stringResource(R.string.x360_profiles), XdIcons.user, stringResource(R.string.x360_profiles_sub)) { links.onOpenProfiles() },
             X360GuideItem(stringResource(R.string.x360_phone), XdIcons.phone) { links.onOpenPhoneController() },
-            X360GuideItem(stringResource(R.string.x360_controller_test), XdIcons.gamepad) { links.onOpenControllerTest() },
+            X360GuideItem(stringResource(R.string.x360_controller_test), XdIcons.controller) { links.onOpenControllerTest() },
             X360GuideItem(stringResource(R.string.x360_controls), XdIcons.dpad) { links.onOpenControls() },
             X360GuideItem(stringResource(R.string.x360_touch), XdIcons.hand) { links.onOpenTouchEditor() },
         )),

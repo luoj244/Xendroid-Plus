@@ -19,6 +19,39 @@ class X360GridTest {
         X360Cell(4, 2),       // 9
     )
 
+    /** The games channel: three green tiles, two columns of tiles a column and a half wide and a row and a half tall, three lighter ones. */
+    private val games = listOf(
+        X360Cell(4, 0, 6, 3, 4, 2),  // 0 the big game
+        X360Cell(0, 0, 4, 2, 4, 2),  // 1 my games
+        X360Cell(0, 2, 4, 2, 4, 2),  // 2 pins
+        X360Cell(0, 4, 4, 2, 4, 2),  // 3 search
+        X360Cell(4, 3, 6, 3, 4, 2),  // 4
+        X360Cell(10, 0, 6, 3, 4, 2), // 5
+        X360Cell(10, 3, 6, 3, 4, 2), // 6
+        X360Cell(16, 0, 5, 2, 4, 2), // 7 a game as a line
+        X360Cell(16, 2, 5, 2, 4, 2), // 8
+        X360Cell(16, 4, 5, 2, 4, 2), // 9 recent
+    ).map { it.normalized() }
+
+    @Test fun cellsCountedInFinerStepsAreComparedInQuarters() {
+        assertEquals(X360Cell(4, 8, 4, 8, 4, 4), X360Cell(1, 2, 1, 2).normalized())
+        assertEquals(X360Cell(0, 2, 4, 2, 4, 4), X360Cell(0, 1, 4, 1, 4, 2).normalized())
+        // Turning one on its side swaps its steps too.
+        assertEquals(X360Cell(3, 4, 2, 6, 2, 4), X360Cell(4, 3, 6, 2, 4, 2).transposed())
+    }
+
+    @Test fun theGamesChannelMovesAlongItsColumnsAndRows() {
+        assertEquals(1, X360Grid.move(games, 0, X360Dir.LEFT))
+        assertEquals(4, X360Grid.move(games, 0, X360Dir.DOWN))
+        assertEquals(5, X360Grid.move(games, 0, X360Dir.RIGHT))
+        assertEquals(7, X360Grid.move(games, 5, X360Dir.RIGHT))
+        assertEquals(9, X360Grid.move(games, 6, X360Dir.RIGHT))
+        assertEquals(2, X360Grid.move(games, 1, X360Dir.DOWN))
+        assertEquals(3, X360Grid.move(games, 2, X360Dir.DOWN))
+        assertNull(X360Grid.move(games, 3, X360Dir.DOWN))
+        assertNull(X360Grid.move(games, 9, X360Dir.RIGHT))
+    }
+
     @Test fun rightFromTheBigTileTakesTheTopOfTheNextColumn() {
         assertEquals(3, X360Grid.move(home, 0, X360Dir.RIGHT))
     }

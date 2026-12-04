@@ -8,6 +8,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -44,11 +45,13 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import coil.compose.AsyncImage
+import kotlin.math.roundToInt
 import xendroid.compose.R
 import xendroid.compose.gamepad.NavRepeat
 import xendroid.compose.data.Game
@@ -69,7 +72,7 @@ private enum class X360GamesSort(val label: Int) {
 }
 
 /**
- * "my games & apps", as the 2012 dashboard showed My Games: a light page, "show me" (which games)
+ * "my games & apps", as the 2012 dashboard showed My Games: on the dashboard's own background, "show me" (which games)
  * and "sort" (in what order) at the top left, the page's name with "6 of 8" and the chosen game's
  * name at the top right, and one row of white cards across the page, each a cover with its title
  * and a line under it, scrolling sideways. Left and right move along the row, up reaches show me
@@ -182,15 +185,6 @@ internal fun X360GamesView(
         }
     }
 
-    // The chosen card stays in sight, a couple of cards in from the left edge when it can.
-    LaunchedEffect(focused, games.size) {
-        val info = row.layoutInfo
-        val seen = info.visibleItemsInfo
-        val first = seen.firstOrNull()?.index ?: 0
-        val last = seen.lastOrNull()?.index ?: 0
-        if (focused <= first || focused >= last) row.animateScrollToItem((focused - 2).coerceAtLeast(0))
-    }
-
     val title = when {
         query.isNotBlank() -> stringResource(R.string.x360_results_for, query)
         filter == LibraryFilter.Favorites -> stringResource(R.string.x360_pins)
@@ -198,21 +192,36 @@ internal fun X360GamesView(
         filter is LibraryFilter.Collection -> filter.name
         else -> stringResource(R.string.x360_my_games)
     }
-    val ink = X360Colors.ink
-    val inkSoft = X360Colors.inkSoft
-    val cardW = m.px(if (m.portrait) 230f else 186f)
-    val coverH = cardW / 0.74f
-    val rowTop = m.px(if (m.portrait) 380f else 268f)
+    // The words sit on the dashboard's own background (the same one home has), so they are white.
+    val ink = X360Colors.text
+    val inkSoft = X360Colors.textSoft
+    val rowTop = m.px(if (m.portrait) 380f else 246f)
+    val rowGap = m.px(10f)
 
-    Box(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            // The light page of My Games.
-            .background(Brush.verticalGradient(listOf(Color(0xFFB4BBBA), Color(0xFFC9CECD), Color(0xFFDADEDD))))
             .focusRequester(focus)
             .onPreviewKeyEvent { onKey(it) }
             .focusable(),
     ) {
+        // Landscape: five whole cards with a sliver of the next one at each edge (the chosen card
+        // in the middle), as far as the height allows. Portrait keeps its three.
+        val cardW = if (m.portrait) m.px(230f) else {
+            val byWidth = maxWidth / 5.6f - rowGap
+            val byHeight = (m.canvasH - rowTop - m.px(76f + 10f + 16f + 44f)) * 0.74f
+            minOf(byWidth, byHeight).coerceAtLeast(m.px(120f))
+        }
+        val coverH = cardW / 0.74f
+        val grow = if (m.portrait) 1f else (cardW / m.px(186f)).coerceIn(1f, 1.3f)
+        // The chosen card stays in the middle of the row (it cannot at either end of the list).
+        val density = LocalDensity.current
+        val viewPx = with(density) { maxWidth.toPx() }
+        val cardPx = with(density) { cardW.toPx() }
+        val startPx = with(density) { (m.canvasX + m.px(if (m.portrait) 40f else 36f)).toPx() }
+        LaunchedEffect(focused, games.size, viewPx, cardPx) {
+            if (games.isNotEmpty()) row.animateScrollToItem(focused, (startPx - (viewPx - cardPx) / 2f).roundToInt())
+        }
         // show me · sort
         Row(
             Modifier.offset(m.canvasX + m.px(if (m.portrait) 40f else 50f), m.canvasY + m.px(if (m.portrait) 60f else 26f)),
@@ -244,13 +253,13 @@ internal fun X360GamesView(
             state = row,
             modifier = Modifier.fillMaxWidth().offset(y = m.canvasY + rowTop),
             contentPadding = PaddingValues(start = m.canvasX + m.px(if (m.portrait) 40f else 36f), end = m.canvasX + m.px(60f), top = m.px(10f), bottom = m.px(16f)),
-            horizontalArrangement = Arrangement.spacedBy(m.px(10f)),
+            horizontalArrangement = Arrangement.spacedBy(rowGap),
         ) {
             itemsIndexed(games, key = { _, g -> g.stableId }) { i, g ->
                 GameCard(
                     m = m, game = g, art = art(g), line = playedAgo(data.played(g))?.let { stringResource(R.string.x360_last_played, it) }
                         ?: stringResource(R.string.x360_not_played),
-                    pinned = data.favorite(g), width = cardW, coverH = coverH,
+                    pinned = data.favorite(g), width = cardW, coverH = coverH, grow = grow,
                     focused = top < 0 && i == focused,
                     onTap = {
                         top = -1
@@ -267,17 +276,18 @@ internal fun X360GamesView(
 /** "show me" over "all games": a small caption with a down arrow, and the choice under it. */
 @Composable
 private fun TopChoice(m: X360Metrics, caption: String, value: String, focused: Boolean, onTap: () -> Unit) {
+    // The chosen one is told by brighter white words, not by a block of green.
+    val tone = if (focused) Color.White else Color.White.copy(alpha = 0.7f)
     Column(
         Modifier
-            .background(if (focused) X360Colors.green else Color.Transparent)
             .pointerInput(onTap) { detectTapGestures { onTap() } }
             .padding(horizontal = m.px(8f), vertical = m.px(4f)),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(m.px(4f))) {
-            Icon(XdIcons.chevD, null, Modifier.size(m.px(14f)), tint = if (focused) Color.White else X360Colors.ink)
-            Text(caption, style = x360Style(m.px(16f)), color = if (focused) Color.White else X360Colors.ink, maxLines = 1)
+            Icon(XdIcons.chevD, null, Modifier.size(m.px(14f)), tint = tone)
+            Text(caption, style = x360Style(m.px(16f)), color = tone, maxLines = 1)
         }
-        Text(value, style = x360Style(m.px(19f)), color = if (focused) Color.White else X360Colors.ink, maxLines = 1,
+        Text(value, style = x360Style(m.px(19f)), color = tone, maxLines = 1,
             modifier = Modifier.padding(start = m.px(18f)))
     }
 }
@@ -292,21 +302,25 @@ private fun GameCard(
     pinned: Boolean,
     width: androidx.compose.ui.unit.Dp,
     coverH: androidx.compose.ui.unit.Dp,
+    grow: Float,
     focused: Boolean,
     onTap: () -> Unit,
     onLongPress: () -> Unit,
 ) {
-    // The frame draws at its own size, so the card's whole height is given here.
-    X360FocusBox(focused, m, game.name, onTap, onLongPress, Modifier.width(width).height(coverH + m.px(84f))) {
-        Column(Modifier.fillMaxWidth().background(Color.White).padding(m.px(6f))) {
+    // The frame draws at its own size, so the card's whole height is given here: exactly what its
+    // parts take (the padding round it, the cover, the two lines of type with their gaps), so the
+    // white frame closes round the card and not round empty space under it.
+    val height = coverH + m.px(40f + (15f + 12f) * 1.22f * grow)
+    X360FocusBox(focused, m, game.name, onTap, onLongPress, Modifier.width(width).height(height)) {
+        Column(Modifier.fillMaxSize().background(Color.White).padding(m.px(6f))) {
             Box(Modifier.fillMaxWidth().height(coverH).background(Color(0xFF9EA3A2))) {
                 AsyncImage(art.model, game.name, Modifier.fillMaxSize(), contentScale = if (art.smart) ContentScale.Fit else ContentScale.Crop)
                 if (pinned) Icon(XdIcons.pin, null, Modifier.align(Alignment.TopEnd).padding(m.px(6f)).size(m.px(18f)), tint = Color.White)
             }
-            Text(game.name, style = x360Style(m.px(15f)), color = X360Colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(game.name, style = x360Style(m.px(15f * grow)), color = X360Colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = m.px(12f), start = m.px(4f), end = m.px(4f)))
-            Text(line, style = x360Style(m.px(12f)), color = X360Colors.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = m.px(6f), start = m.px(4f), end = m.px(4f), bottom = m.px(10f)))
+            Text(line, style = x360Style(m.px(12f * grow)), color = X360Colors.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = m.px(6f), start = m.px(4f), end = m.px(4f), bottom = m.px(6f)))
         }
     }
 }

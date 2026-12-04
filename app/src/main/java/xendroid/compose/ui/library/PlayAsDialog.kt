@@ -48,9 +48,9 @@ fun PlayAsDialog(
     otherPlayers: Map<String, Int> = emptyMap(),
     gameName: String? = null,
 ) {
-    val c = Xd.colors
     var dontAsk by remember { mutableStateOf(false) }
     XdSheet(onDismiss = onDismiss, title = stringResource(R.string.playas_title), subtitle = gameName) {
+        val c = Xd.colors
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             profiles.forEach { profile ->
                 val chosen = profile.xuid.equals(preselected, ignoreCase = true)

@@ -2,6 +2,9 @@
 
 package xendroid.compose.ui.ingame
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -39,13 +42,17 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.compositeOver
@@ -174,6 +181,42 @@ data class HudPreview(
 )
 
 /**
+ * How far the in-game menu has slid in: 0 with its panel off the edge of the screen, 1 in place.
+ * Opening carries the panel in from the left (up from the bottom in portrait) while the dimming
+ * fades in; closing does the same backwards, so the menu does not just pop in and out.
+ */
+@Stable
+class InGameMenuSlide internal constructor() {
+    val progress = Animatable(0f)
+    /** True from the first frame of opening until the slide out has finished: only the ends change it, so the host does not redraw on every frame. */
+    private val onScreen = derivedStateOf { progress.value > 0f }
+    private var lastOpen: InGameMenuState? = null
+
+    /** Whether the menu is on screen: open, or still sliding away. */
+    fun shown(open: Boolean): Boolean = open || onScreen.value
+
+    /** The state to draw: the live one while open, the last open one while the menu slides away (closing resets it). */
+    fun held(current: InGameMenuState): InGameMenuState {
+        if (current.open) lastOpen = current
+        return lastOpen ?: current
+    }
+}
+
+private val MenuSlideIn = CubicBezierEasing(0.1f, 0.9f, 0.2f, 1f)
+private val MenuSlideOut = CubicBezierEasing(0.4f, 0f, 1f, 1f)
+
+/** The slide for a menu that is [open]; it runs as [open] changes. */
+@Composable
+fun rememberInGameMenuSlide(open: Boolean): InGameMenuSlide {
+    val slide = remember { InGameMenuSlide() }
+    LaunchedEffect(open) {
+        if (open) slide.progress.animateTo(1f, tween(durationMillis = 300, easing = MenuSlideIn))
+        else slide.progress.animateTo(0f, tween(durationMillis = 210, easing = MenuSlideOut))
+    }
+    return slide
+}
+
+/**
  * Round 2, the in-game menu: a rail of categories (tabs along the top in portrait) and, beside it,
  * the category's options in groups. Each row shows its value and changes it in place: pills for a
  * few choices, a switch, ‹ value › for longer lists, a slider for amounts. A controller moves with
@@ -200,12 +243,14 @@ fun InGameMenu(
     modifier: Modifier = Modifier,
     /** A slider let go: what it changed is kept (the volume, for the game). */
     onSetDone: (InGameAction) -> Unit = {},
+    /** How far the menu has slid in (see [InGameMenuSlide]); read where it is drawn, so a frame of the slide does not redraw the rows. */
+    slide: () -> Float = { 1f },
 ) {
     val c = Xd.colors
     val controller = Xd.controller
     BoxWithConstraints(
         modifier.fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.5f))
+            .drawBehind { drawRect(Color.Black.copy(alpha = 0.5f * slide().coerceIn(0f, 1f))) }
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
     ) {
         val portrait = maxHeight > maxWidth
@@ -223,11 +268,17 @@ fun InGameMenu(
         }
         val shape = if (portrait) xdRoundCorners(topStart = 22.dp, topEnd = 22.dp) else xdRoundCorners(topEnd = 22.dp, bottomEnd = 22.dp)
         // The Xbox 360 Experience's panel is slimmer, to leave more of the game in view.
-        val panel = if (portrait) Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(if (XdSkin.x360) 0.8f else 0.86f)
+        val placed = if (portrait) Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(if (XdSkin.x360) 0.8f else 0.86f)
         else Modifier.align(Alignment.CenterStart)
             .width(if (XdSkin.x360) minOf(maxWidth * 0.62f, if (controller) 540.dp else 520.dp)
                 else minOf(maxWidth * 0.74f, if (controller) 660.dp else 620.dp))
             .fillMaxHeight()
+        // The panel slides in from its edge (a little past it, so its shadow leaves the screen too).
+        val panel = placed.graphicsLayer {
+            val gone = 1f - slide().coerceIn(0f, 1f)
+            if (portrait) translationY = (size.height + 48.dp.toPx()) * gone
+            else translationX = -(size.width + 48.dp.toPx()) * gone
+        }
         // The Xbox 360 Experience: the menu as the console's panels, light with a white left side
         // and (landscape) a grey right side for the rows; the standard look is unchanged.
         XdMetroPanelColors {

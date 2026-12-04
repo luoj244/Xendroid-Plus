@@ -179,6 +179,9 @@
     <string name="x360_boxart_all_sub">the first cover found for each game that has none of yours</string>
     <string name="x360_boxart_all_start">Looking for box art for your games</string>
     <string name="x360_boxart_all_done">Box art found for %1$d of %2$d games</string>
+    <string name="x360_boxart_all_have">Every game already has box art of yours, so nothing was looked for</string>
+    <string name="x360_boxart_all_noid">None of your games has a title id to look its box art up by</string>
+    <string name="x360_boxart_all_none">No box art found online for %1$d games. Check the connection, or choose a cover from each game menu</string>
     <string name="x360_boxart_pick_title">box art for %1$s</string>
     <string name="x360_boxart_pick_sub">Pick a cover. One that comes as a whole case is cut down to its front.</string>
     <string name="x360_boxart_src_unity">xboxunity</string>

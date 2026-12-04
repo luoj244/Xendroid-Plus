@@ -32,17 +32,23 @@ internal sealed interface X360Look {
         val detail: String? = null,
         val thumbs: List<Any> = emptyList(),
         val color: Color = X360Colors.green,
+        /** A light tile with a grey glyph and its name on a dark strip along the foot (the games page's last tile). */
+        val light: Boolean = false,
     ) : X360Look {
         override val spoken: String get() = listOfNotNull(label, detail).joinToString(", ")
     }
 
     /** A game: its box art (or its icon on its own colour), title and a line under it. */
-    class GameArt(val game: Game, val art: CoverArt, val title: String, val line: String?, val big: Boolean = false) : X360Look {
+    class GameArt(
+        val game: Game, val art: CoverArt, val title: String, val line: String?, val big: Boolean = false,
+        /** Shown as a line of a list: a light tile, the cover small at its left, the title beside it. */
+        val list: Boolean = false,
+    ) : X360Look {
         override val spoken: String get() = listOfNotNull(title, line).joinToString(", ")
     }
 
     /** Who plays, standing on the background as the social channel showed them. */
-    class Avatar(val name: String, val line: String) : X360Look {
+    class Avatar(val name: String, val line: String, val picture: Any? = null) : X360Look {
         override val spoken: String get() = "$name, $line"
     }
 

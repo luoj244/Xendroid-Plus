@@ -83,7 +83,6 @@ fun FolderBrowserScreen(
     hint: String? = null,
 ) {
     val context = LocalContext.current
-    val c = Xd.colors
     val roots = rememberStorageRoots()
     var current by remember { mutableStateOf(start?.takeIf { it.isDirectory } ?: roots.first().dir) }
     val root = roots.filter { current.absolutePath.startsWith(it.dir.absolutePath) }.maxByOrNull { it.dir.absolutePath.length } ?: roots.first()
@@ -113,6 +112,8 @@ fun FolderBrowserScreen(
     XdSingleScreen(title = title ?: stringResource(if (picksFile) R.string.xd_br_title_file else R.string.fr_choose_folder),
         subtitle = hint ?: stringResource(if (picksFile) R.string.xd_br_pick_note else R.string.xd_br_folder_note),
         onBack = onCancel, headIcon = XdIcons.folder, scroll = false, showNav = false) {
+        // Read here, inside the panel: outside it these are the backdrop's tokens (white words, a dark list).
+        val c = Xd.colors
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (roots.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 roots.forEach { r -> XdChip(r.label, r == root, { current = r.dir }, icon = if (r.removable) XdIcons.sd else XdIcons.phone) }
@@ -170,7 +171,6 @@ fun FolderBrowserScreen(
 /** Round 2: names a new folder inside [parent] and makes it; [onMade] opens it. */
 @Composable
 private fun NewFolderSheet(parent: File, onDismiss: () -> Unit, onMade: (File) -> Unit) {
-    val c = Xd.colors
     var name by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf<Int?>(null) }
     val create = {
@@ -190,7 +190,7 @@ private fun NewFolderSheet(parent: File, onDismiss: () -> Unit, onMade: (File) -
             enabled = name.isNotBlank())
     }) {
         XdTextInput(name, { name = it; problem = null }, placeholder = stringResource(R.string.xd_br_new_folder_name), width = 320.dp)
-        problem?.let { Text(stringResource(it), style = XdText.note, color = c.errText) }
+        problem?.let { Text(stringResource(it), style = XdText.note, color = Xd.colors.errText) }
     }
 }
 

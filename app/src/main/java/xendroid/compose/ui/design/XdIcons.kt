@@ -64,6 +64,34 @@ object XdIcons {
         return b.build()
     }
 
+    /**
+     * The controller of the controller test and the key mapping, from that drawing's own body outline:
+     * hollow, drawn with the set's stroke, with the Guide button as a solid dot at the top. Used for
+     * everything about controllers (controls, the controller test, my games). Tinted like the others.
+     */
+    val controller: ImageVector get() = cache.getOrPut("controller") {
+        // The drawing's own grid (900 x 880): the body spans x 8..872 and y 196..834. The stroke is the
+        // set's 1.9 in 24, scaled to this width and a bit lighter; the margin keeps its edge in view.
+        val b = ImageVector.Builder(name = "controller", defaultWidth = 28.dp, defaultHeight = 28.dp * 704f / 930f,
+            viewportWidth = 930f, viewportHeight = 704f)
+        // Centred at (437, 392), clear of the outline: the top edge there is at y 282, its stroke ends at 312.
+        val guide = "M385 392a52 52 0 1 0 104 0a52 52 0 1 0 -104 0Z"
+        b.group(translationX = 24f, translationY = -164f) {
+            addPath(
+                pathData = PathParser().parsePathString(xendroid.compose.ui.keymap.DrawnController.BODY).toNodes(),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 60f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
+            addPath(pathData = PathParser().parsePathString(guide).toNodes(), fill = SolidColor(Color.Black))
+        }
+        b.build()
+    }
+
+    /** The name the settings screens and cards use for it: the same controller. */
+    val gamepad: ImageVector get() = controller
+
     val play get() = icon("play", """<path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/>""")
     val star get() = icon("star", """<path d="M12 3.6l2.55 5.2 5.7.83-4.12 4.02.97 5.68L12 16.64l-5.1 2.69.97-5.68L3.75 9.63l5.7-.83z"/>""")
     val starFilled get() = icon("starF", """<path d="M12 3.6l2.55 5.2 5.7.83-4.12 4.02.97 5.68L12 16.64l-5.1 2.69.97-5.68L3.75 9.63l5.7-.83z" fill="currentColor"/>""")
@@ -108,7 +136,6 @@ object XdIcons {
     val sliders get() = icon("sliders", """<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>""")
     val folder get() = icon("folder", """<path d="M3.5 7a1.5 1.5 0 0 1 1.5-1.5h4.2l2 2H19a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/>""")
     // The controller outline is drawn from the top centre with only lines and curves, the left half the exact mirror of the right.
-    val gamepad get() = icon("gamepad", """<path d="M12 7.5 L16.5 7.5 C17.85 7.503 19.127 8.111 19.979 9.157 C20.832 10.204 21.17 11.578 20.9 12.9 L20.3 15.9 C20.104 16.899 19.343 17.691 18.353 17.928 C17.364 18.165 16.327 17.802 15.7 17 L14.2 15 L12 15 L9.8 15 L8.3 17 C7.673 17.802 6.636 18.165 5.647 17.928 C4.657 17.691 3.896 16.899 3.7 15.9 L3.1 12.9 C2.83 11.578 3.168 10.204 4.021 9.157 C4.873 8.111 6.15 7.503 7.5 7.5 L12 7.5Z"/><path d="M8 10.3v3M6.5 11.8h3"/><circle cx="15.3" cy="11" r=".9" fill="currentColor" stroke="none"/><circle cx="17.3" cy="13" r=".9" fill="currentColor" stroke="none"/>""")
     val speaker get() = icon("speaker", """<path d="M4 9.5h3.5L12 5.8v12.4l-4.5-3.7H4z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6M18 6.7a7.5 7.5 0 0 1 0 10.6"/>""")
     val monitor get() = icon("monitor", """<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/>""")
     val cpu get() = icon("cpu", """<rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 3.5V7M14 3.5V7M10 17v3.5M14 17v3.5M3.5 10H7M3.5 14H7M17 10h3.5M17 14h3.5"/>""")

@@ -92,6 +92,7 @@ import xendroid.compose.ui.ingame.InGameAction
 import xendroid.compose.ui.ingame.InGameMenu
 import xendroid.compose.ui.ingame.InGameMenuEdge
 import xendroid.compose.ui.ingame.InGameMenuModel
+import xendroid.compose.ui.ingame.rememberInGameMenuSlide
 import xendroid.compose.ui.ingame.MenuValue
 import xendroid.compose.ui.ingame.RowKind
 import xendroid.compose.ui.ingame.InGameMenuState
@@ -2058,6 +2059,8 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                                     Modifier.fillMaxSize(),
                             )
 
+                            // The in-game menu slides in and out: it stays on screen while it slides away.
+                            val menuSlide = rememberInGameMenuSlide(menuState.value.open)
                             if (editorOpen.value) {
                                 xendroidTheme(mode = hostMode) { GamepadEditorScreen(
                                     controller = gamepad,
@@ -2085,12 +2088,12 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                                         }
                                     }
                                 }
-                            } else if (menuState.value.open) {
+                            } else if (menuSlide.shown(menuState.value.open)) {
                                 xendroidTheme(scale = uiScale, mode = hostMode) {
                                     // Round 2: the menu's values from this activity's state ([menuModel]).
                                     LaunchedEffect(cfg.globals.style) { controlStyle.value = xendroid.compose.gamepad.ControlStyle.parse(cfg.globals.style) }
                                     InGameMenu(
-                                        state = menuState.value,
+                                        state = menuSlide.held(menuState.value),
                                         model = menuModel(cfg),
                                         onPage = { page -> menuState.value = menuState.value.copy(page = page, chip = 0) },
                                         onSelect = { index -> menuState.value = menuState.value.select(index) },
@@ -2101,6 +2104,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                                         onSetDone = ::finishMenuValue,
                                         onLogChoice = ::chooseLogSession,
                                         onQuitChoice = ::chooseMenuQuit,
+                                        slide = { menuSlide.progress.value },
                                     )
                                 }
                             } else if (
