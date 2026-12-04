@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +45,7 @@ import android.media.AudioAttributes
 import android.media.audiofx.LoudnessEnhancer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import xendroid.compose.ui.design.XdLogo
 import kotlin.math.PI
 import kotlin.math.sin
@@ -67,16 +69,24 @@ private val streaks = listOf(
  * cross a dark screen from both sides and meet in a line, the line flashes, and the app's own mark
  * rises out of the glow, over a swelling chord ([X360Sound.STARTUP]). An original sequence; any
  * button or a tap skips it.
+ *
+ * Or the player's own video. Its sound is the video's own, unless the player has a startup sound
+ * of their own (Settings → Interface → sounds): that one plays in its place, the video silent.
  */
 @Composable
-internal fun X360Startup(onDone: () -> Unit) {
-    val sound = LocalX360Sound.current
+internal fun X360Startup(soundsOn: Boolean, skipSignal: Int = 0, onDone: () -> Unit) {
     // The player's own startup video (Settings → Interface), if there is one and it plays.
     val context = LocalContext.current
     val video = remember { X360Custom.bootVideo(context) }
     var videoFailed by remember { mutableStateOf(false) }
     val useVideo = video != null && !videoFailed
     val boostDb = remember { X360Custom.bootBoostDb(context) }
+    // A startup sound of the player's own takes the video's place (with the dashboard's sounds on).
+    val ownSound = remember { soundsOn && X360Custom.soundFile(context, X360Sound.STARTUP) != null }
+    val overVideo = video != null && ownSound
+    // The startup's sound (own or built in), on a player of its own; ready or given up on.
+    var audio by remember { mutableStateOf<X360StartupAudio?>(null) }
+    var audioSettled by remember { mutableStateOf(!soundsOn) }
     val enhancer = remember { arrayOfNulls<LoudnessEnhancer>(1) }
     val clock = remember { Animatable(0f) }
     val fade = remember { Animatable(1f) }
@@ -85,30 +95,42 @@ internal fun X360Startup(onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
 
-    fun finish() {
+    // [skipped]: a button, a tap or Back; the sound fades with the screen. At its natural end
+    // the sound plays on to its own end over the dashboard, as the console's did.
+    fun finish(skipped: Boolean) {
         if (leaving) return
         leaving = true
         scope.launch {
-            fade.animateTo(0f, tween(340, easing = X360Ease))
+            fade.animateTo(0f, tween(340, easing = X360Ease)) { if (skipped) audio?.volume(value) }
+            if (skipped) audio?.release()
             done()
         }
     }
 
-    LaunchedEffect(useVideo) {
-        runCatching { focus.requestFocus() }
-        // A video of the player's runs to its end (or a button, a tap) with its own sound.
-        if (useVideo) return@LaunchedEffect
-        // The sounds load with the dashboard; wait a moment for the chord rather than start silent.
-        launch {
-            repeat(20) {
-                if (sound(X360Sound.STARTUP)) return@launch
-                delay(25)
-            }
+    // A button the dashboard saw (it counts them up) skips it, wherever the focus is.
+    LaunchedEffect(skipSignal) { if (skipSignal > 0) finish(skipped = true) }
+    // Keep the key focus here for the first moments: a video view or the dashboard behind can take it.
+    LaunchedEffect(Unit) {
+        repeat(8) {
+            runCatching { focus.requestFocus() }
+            delay(150)
         }
-        clock.animateTo(STARTUP_MS, tween(STARTUP_MS.toInt(), easing = LinearEasing))
-        finish()
     }
-    BackHandler { finish() }
+    LaunchedEffect(Unit) {
+        // Waited for, so picture and sound start together; never long (the first start renders the chord).
+        if (soundsOn) audio = withTimeoutOrNull(2500) { X360StartupAudio.prepare(context, if (overVideo) boostDb else 0) }
+        audioSettled = true
+    }
+    LaunchedEffect(audioSettled, useVideo) {
+        // A video of the player's runs to its end (or a button, a tap); it starts its sound itself.
+        if (!audioSettled || useVideo) return@LaunchedEffect
+        audio?.start()
+        clock.animateTo(STARTUP_MS, tween(STARTUP_MS.toInt(), easing = LinearEasing))
+        finish(skipped = false)
+    }
+    // Not played (the video's own sound ran instead): let go. One that played goes on to its end.
+    DisposableEffect(Unit) { onDispose { audio?.releaseUnlessPlaying() } }
+    BackHandler { finish(skipped = true) }
 
     Box(
         Modifier
@@ -117,17 +139,21 @@ internal fun X360Startup(onDone: () -> Unit) {
             .background(Color.Black)
             .focusRequester(focus)
             .onPreviewKeyEvent { e ->
-                if (e.type == KeyEventType.KeyDown) finish()
+                if (e.type == KeyEventType.KeyDown) finish(skipped = true)
                 true
             }
             .focusable()
-            .pointerInput(Unit) { detectTapGestures { finish() } }
+            .pointerInput(Unit) { detectTapGestures { finish(skipped = true) } }
             .drawBehind { if (!useVideo) drawLight(clock.value) },
     ) {
-        if (useVideo && video != null) {
+        // The video waits for its sound to be ready (a moment of black), so they start together.
+        if (useVideo && video != null && audioSettled) {
             AndroidView(
                 factory = { ctx ->
                     VideoView(ctx).apply {
+                        // A VideoView asks for the key focus when made, which left no key (A included) for the skip.
+                        isFocusable = false
+                        isFocusableInTouchMode = false
                         // On the media volume, like any video player.
                         setAudioAttributes(
                             AudioAttributes.Builder()
@@ -138,16 +164,23 @@ internal fun X360Startup(onDone: () -> Unit) {
                         setVideoPath(video.path)
                         setOnPreparedListener { player ->
                             player.isLooping = false
-                            // Louder by the setting's dB (Settings → Interface), where the device allows it.
-                            if (boostDb > 0) enhancer[0] = runCatching {
-                                LoudnessEnhancer(player.audioSessionId).apply {
-                                    setTargetGain(boostDb * 100)
-                                    setEnabled(true)
-                                }
-                            }.getOrNull()
+                            val own = if (overVideo) audio else null
+                            if (own != null) {
+                                // The player's startup sound in place of the video's own.
+                                player.setVolume(0f, 0f)
+                                own.start()
+                            } else if (boostDb > 0) {
+                                // Louder by the setting's dB (Settings → Interface), where the device allows it.
+                                enhancer[0] = runCatching {
+                                    LoudnessEnhancer(player.audioSessionId).apply {
+                                        setTargetGain(boostDb * 100)
+                                        setEnabled(true)
+                                    }
+                                }.getOrNull()
+                            }
                             start()
                         }
-                        setOnCompletionListener { finish() }
+                        setOnCompletionListener { finish(skipped = false) }
                         // A video Android cannot play: the built-in startup runs instead.
                         setOnErrorListener { _, _, _ -> videoFailed = true; true }
                     }
@@ -160,7 +193,7 @@ internal fun X360Startup(onDone: () -> Unit) {
                 modifier = Modifier.align(Alignment.Center).fillMaxSize(),
             )
             // Taps skip it here too (the video view would take them otherwise).
-            Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { finish() } })
+            Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { finish(skipped = true) } })
         } else Column(
             Modifier.align(Alignment.Center).graphicsLayer {
                 val p = X360Ease.transform(phase(clock.value, 1300f, 750f))

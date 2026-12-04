@@ -215,20 +215,20 @@ fun ContentScreen(
         is DeleteState.Confirm -> XdSheet(onDismiss = vm::dismiss, title = stringResource(R.string.cm_remove_title), actions = {
             XdButton(stringResource(R.string.common_cancel), vm::dismiss, kind = XdButtonKind.GHOST)
             XdButton(stringResource(R.string.pf_trash), { vm.delete(d.item) }, kind = XdButtonKind.DANGER)
-        }) { Text(stringResource(R.string.cm_remove_text, d.item.displayName), style = XdText.body, color = c.fg2) }
+        }) { Text(stringResource(R.string.cm_remove_text, d.item.displayName), style = XdText.body, color = Xd.colors.fg2) }
         is DeleteState.TrashFull -> XdSheet(onDismiss = vm::dismiss, title = stringResource(R.string.cm_trash_full), actions = {
             XdButton(stringResource(R.string.common_cancel), vm::dismiss, kind = XdButtonKind.GHOST)
             XdButton(stringResource(R.string.cm_empty_trash), vm::requestEmptyTrash, kind = XdButtonKind.GHOST)
             XdButton(stringResource(R.string.cm_delete_for_good), { vm.deleteForGood(d.item) }, kind = XdButtonKind.DANGER)
-        }) { Text(stringResource(R.string.cm_trash_full_text, size(d.used), size(d.quota), d.item.displayName), style = XdText.body, color = c.fg2) }
+        }) { Text(stringResource(R.string.cm_trash_full_text, size(d.used), size(d.quota), d.item.displayName), style = XdText.body, color = Xd.colors.fg2) }
         is DeleteState.ConfirmPurge -> XdSheet(onDismiss = vm::dismiss, title = stringResource(R.string.cm_delete_for_good_title), actions = {
             XdButton(stringResource(R.string.common_cancel), vm::dismiss, kind = XdButtonKind.GHOST)
             XdButton(stringResource(R.string.common_delete), { vm.purge(d.entry) }, kind = XdButtonKind.DANGER)
-        }) { Text(stringResource(R.string.cm_delete_for_good_text, d.entry.displayName, size(d.entry.bytes)), style = XdText.body, color = c.fg2) }
+        }) { Text(stringResource(R.string.cm_delete_for_good_text, d.entry.displayName, size(d.entry.bytes)), style = XdText.body, color = Xd.colors.fg2) }
         DeleteState.ConfirmEmptyTrash -> XdSheet(onDismiss = vm::dismiss, title = stringResource(R.string.cm_empty_title), actions = {
             XdButton(stringResource(R.string.common_cancel), vm::dismiss, kind = XdButtonKind.GHOST)
             XdButton(stringResource(R.string.cm_empty_trash), { vm.purge(null) }, kind = XdButtonKind.DANGER)
-        }) { Text(stringResource(R.string.cm_empty_text), style = XdText.body, color = c.fg2) }
+        }) { Text(stringResource(R.string.cm_empty_text), style = XdText.body, color = Xd.colors.fg2) }
         DeleteState.Idle -> Unit
     }
 }

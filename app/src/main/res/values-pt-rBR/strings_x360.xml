@@ -97,6 +97,9 @@
     <string name="x360_sound_builtin">Embutido · %1$s</string>
     <string name="x360_sound_yours">Seu · %1$s</string>
     <string name="x360_sound_play">Tocar %1$s</string>
+    <string name="x360_sound_hear">Ouvir</string>
+    <string name="x360_sound_choose_hint">WAV, OGG ou MP3, até 2 MB</string>
+    <string name="x360_sound_reset_hint">Voltar ao som embutido</string>
     <string name="x360_custom_sound_done">%1$s importado</string>
     <string name="x360_custom_sound_too_big">Esse som passa de 2 MB</string>
     <string name="x360_custom_sound_not_audio">Escolha um arquivo WAV, OGG ou MP3</string>

@@ -204,9 +204,9 @@ fun ControllerTestScreen(
             }
         },
         hints = listOf(XdHint(if (swap) "A" else "B", stringResource(R.string.xd_ct_hold_b), onBack)),
+        side = { XdNote(stringResource(R.string.ct_intro), tone = NoteTone.INFO, icon = XdIcons.info) },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            XdNote(stringResource(R.string.ct_intro), tone = NoteTone.INFO, icon = XdIcons.info)
             if (devices.isEmpty()) XdCard(Modifier.fillMaxWidth()) { Text(stringResource(R.string.ct_none), style = XdText.body, color = Xd.colors.fg) }
             val slots = ControllerTestModel.playerSlots(devices, ControllerUse.descriptors)
             devices.forEach { device ->

@@ -136,19 +136,23 @@ fun DiagnosticsScreen(
         subtitle = all?.let { pluralStringResource(R.plurals.xd_dg_sessions, it.size, it.size) },
         onBack = onBack,
         headIcon = XdIcons.bug,
+        // What this is and the filters: the white left side in the Xbox 360 Experience.
+        side = {
+            XdNote(stringResource(R.string.dg_intro), tone = NoteTone.INFO)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                XdChip(stringResource(R.string.xd_dg_all), filter == DiagFilter.ALL, { filter = DiagFilter.ALL }, count = all?.size)
+                if (titleId != null) XdChip(titleName(titleId), filter == DiagFilter.GAME, { filter = DiagFilter.GAME })
+                XdChip(stringResource(R.string.xd_dg_problems), filter == DiagFilter.PROBLEMS, { filter = DiagFilter.PROBLEMS },
+                    icon = XdIcons.alert)
+                XdButton(stringResource(R.string.dg_share_all), { share(null) }, kind = XdButtonKind.PRIMARY, size = XdButtonSize.SM,
+                    icon = XdIcons.share, enabled = !busy && !all.isNullOrEmpty())
+            }
+        },
     ) {
         BoxWithConstraints {
             val narrow = maxWidth < 560.dp
+            val c = Xd.colors
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                XdNote(stringResource(R.string.dg_intro), tone = NoteTone.INFO)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    XdChip(stringResource(R.string.xd_dg_all), filter == DiagFilter.ALL, { filter = DiagFilter.ALL }, count = all?.size)
-                    if (titleId != null) XdChip(titleName(titleId), filter == DiagFilter.GAME, { filter = DiagFilter.GAME })
-                    XdChip(stringResource(R.string.xd_dg_problems), filter == DiagFilter.PROBLEMS, { filter = DiagFilter.PROBLEMS },
-                        icon = XdIcons.alert)
-                    XdButton(stringResource(R.string.dg_share_all), { share(null) }, kind = XdButtonKind.PRIMARY, size = XdButtonSize.SM,
-                        icon = XdIcons.share, enabled = !busy && !all.isNullOrEmpty())
-                }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = c.acc, trackColor = c.s3)
                 when {
                     all == null -> XdEmpty(stringResource(R.string.xd_cm_loading))
@@ -289,7 +293,7 @@ private fun SessionSheet(s: DiagSession, name: (SessionRun) -> String, busy: Boo
         if (s.runs.isEmpty()) XdNote(stringResource(R.string.xd_dg_no_game))
         s.runs.forEach { run ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (s.runs.size > 1) Text(name(run) + " · " + runOutcomeText(run), style = XdText.label, color = c.fg)
+                if (s.runs.size > 1) Text(name(run) + " · " + runOutcomeText(run), style = XdText.label, color = Xd.colors.fg)
                 RunNumbers(run)
             }
         }

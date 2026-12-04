@@ -558,8 +558,8 @@ private fun ProfileForm(
             when {
                 picked != null -> AsyncImage(picked, stringResource(R.string.pf_avatar), Modifier.size(64.dp).clip(CircleShape), contentScale = ContentScale.Crop)
                 initial != null -> ProfileAvatar(initial.xuid, gamertag.ifBlank { initial.gamertag }, initial.hasAvatar, 64.dp)
-                else -> Box(Modifier.size(64.dp).clip(CircleShape).background(c.s3), contentAlignment = Alignment.Center) {
-                    Icon(XdIcons.user, null, Modifier.size(30.dp), tint = c.fg2)
+                else -> Box(Modifier.size(64.dp).clip(CircleShape).background(Xd.colors.s3), contentAlignment = Alignment.Center) {
+                    Icon(XdIcons.user, null, Modifier.size(30.dp), tint = Xd.colors.fg2)
                 }
             }
             XdButton(stringResource(R.string.pf_pick_avatar), {
@@ -567,7 +567,7 @@ private fun ProfileForm(
             }, kind = XdButtonKind.GHOST, size = XdButtonSize.SM, icon = XdIcons.image)
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.pf_gamertag), style = XdText.labelSm, color = c.fg2)
+            Text(stringResource(R.string.pf_gamertag), style = XdText.labelSm, color = Xd.colors.fg2)
             XdTextInput(gamertag, { if (it.length <= 15) gamertag = it }, Modifier.fillMaxWidth(), placeholder = "XenPlayer", mono = false, width = 640.dp)
             if (gamertag.isNotEmpty() && !valid) XdNote(stringResource(R.string.pf_gamertag_rule), tone = NoteTone.ERROR, icon = XdIcons.warn)
         }

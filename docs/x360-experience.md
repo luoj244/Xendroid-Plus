@@ -85,16 +85,19 @@ the dashboard comes back when it closes.
 Settings → Interface has two options for making the experience your own; neither ships any files.
 
 - **Xbox 360 Experience startup**: choose a video (MP4 or WebM, up to 200 MB) and it plays instead
-  of the built-in animation each time the dashboard opens, with its own sound. Any button or a tap
-  skips it; a video Android cannot play falls back to the built-in animation. **Use built-in**
-  goes back to it. **Startup video loudness** plays it louder than the file (+6 dB by default, up
-  to +12 dB), since video players often raise loudness and a plain one sounds quiet beside them.
+  of the built-in animation each time the dashboard opens, with its own sound, or with your own
+  `startup` sound in its place when you have one (the video then plays silent). Any button (the A button too, even over a video) or a
+  tap skips it; a video Android cannot play falls back to the built-in animation. **Use built-in**
+  goes back to it. **Startup video loudness** plays it, or your startup sound over it, louder than
+  the file (+6 dB by default, up to +12 dB), since video players often raise loudness and a plain
+  one sounds quiet beside them.
 - **Xbox 360 Experience sound pack**: choose a folder of WAV, OGG or MP3 files (up to 2 MB each,
   short is best) named after the moments they replace. Case, spaces, dashes and underscores in the
   names do not matter, and any moment left out keeps its built-in sound. A file that will not load
   plays the built-in sound instead. Your files play at their own volume. **Edit sounds** opens a
-  numbered list of every sound, where each can be heard, given a file of its own (WAV, OGG or MP3)
-  or put back to the built-in one, without a folder.
+  small box of every sound, the sounds down a white left side and the chosen one on a grey right
+  side (its name, where it comes from, and lighter-grey rows to hear it, choose a file of its own
+  (WAV, OGG or MP3) or put the built-in one back), without a folder.
 
 | File name | Moment |
 | --- | --- |
@@ -110,7 +113,7 @@ Settings → Interface has two options for making the experience your own; neith
 | `key` | Typing a search |
 | `toggle` | The sounds tile |
 | `notify` | New games found |
-| `startup` | The built-in startup animation |
+| `startup` | The startup: over the built-in animation, or in place of your video's own sound. It plays on a player of its own, so it can run longer than the animation (it carries on over the dashboard; skipping the startup fades it) |
 
 The files are copied into the app (`files/x360-custom`), so the originals can be moved or deleted.
 
@@ -164,6 +167,16 @@ The rest of the app follows the experience through its design system (`XdSkin` i
   landscape, by touch as with a controller, the lines run down a white left side and what the
   chosen one holds sits on a dark-grey right side.
 - **The dashboard's grey backdrop** behind every page, a game's art only a faint wash over it.
+- **The in-game menu** (the side bar over a game), after the console's Metro guide: a charcoal band
+  across the top with the game's art, its name in light lowercase type, how it is and the figures,
+  a green rule under it; the categories as a white list down the left (the chosen one filled
+  green); and the rows of the chosen category on a grey right side, under its name in large light
+  type, as lighter-grey boxes with square pills and switches, the one the controller is on in a
+  white frame. In portrait, the categories are square tabs over the same grey rows.
+- **Single-page screens** that have a summary (Game folders, About, Test controllers, Phone
+  controller, Diagnostics, Compare runs): in landscape a white left side with a green tile of the
+  screen's icon and the summary (what it is, the count, the filters, the games to compare), and the
+  page's boxes on a grey right side in the lighter grey. In portrait the summary sits on top.
 - **Dialogs** as a light band across the whole screen, dark words on it, the same wherever they
   open from (the dashboard or a settings panel), and the button legend in lowercase.
 

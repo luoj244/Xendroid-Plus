@@ -97,6 +97,9 @@
     <string name="x360_sound_builtin">Built-in · %1$s</string>
     <string name="x360_sound_yours">Yours · %1$s</string>
     <string name="x360_sound_play">Play %1$s</string>
+    <string name="x360_sound_hear">Hear it</string>
+    <string name="x360_sound_choose_hint">WAV, OGG or MP3, up to 2 MB</string>
+    <string name="x360_sound_reset_hint">Put the built-in sound back</string>
     <string name="x360_custom_sound_done">%1$s imported</string>
     <string name="x360_custom_sound_too_big">That sound is over 2 MB</string>
     <string name="x360_custom_sound_not_audio">Choose a WAV, OGG or MP3 file</string>

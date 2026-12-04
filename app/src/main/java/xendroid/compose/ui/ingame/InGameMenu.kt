@@ -45,7 +45,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -70,17 +72,21 @@ import xendroid.compose.core.SessionLogs
 import xendroid.compose.ui.design.ButtonGlyph
 import xendroid.compose.ui.design.CHints
 import xendroid.compose.ui.design.LocalSwapConfirm
+import xendroid.compose.ui.design.MetroGreyPane
 import xendroid.compose.ui.design.Xd
 import xendroid.compose.ui.design.XdButton
 import xendroid.compose.ui.design.XdButtonKind
 import xendroid.compose.ui.design.XdHint
 import xendroid.compose.ui.design.XdIconButton
 import xendroid.compose.ui.design.XdIcons
+import xendroid.compose.ui.design.XdMetroPanelColors
+import xendroid.compose.ui.design.XdSkin
 import xendroid.compose.ui.design.XdStepper
 import xendroid.compose.ui.design.XdSwitch
 import xendroid.compose.ui.design.XdText
 import xendroid.compose.ui.design.part
 import xendroid.compose.ui.panel.GuestPanelOption
+import xendroid.compose.ui.design.xdHeading
 import xendroid.compose.ui.design.xdRound
 import xendroid.compose.ui.design.xdRoundCorners
 
@@ -218,6 +224,12 @@ fun InGameMenu(
         val shape = if (portrait) xdRoundCorners(topStart = 22.dp, topEnd = 22.dp) else xdRoundCorners(topEnd = 22.dp, bottomEnd = 22.dp)
         val panel = if (portrait) Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.86f)
         else Modifier.align(Alignment.CenterStart).width(minOf(maxWidth * 0.74f, if (controller) 660.dp else 620.dp)).fillMaxHeight()
+        // The Xbox 360 Experience: the menu as the console's panels, light with a white left side
+        // and (landscape) a grey right side for the rows; the standard look is unchanged.
+        XdMetroPanelColors {
+        if (XdSkin.x360) MetroMenuPanel(panel, portrait, short, roomy, controller, state, model, scrollState, selectedRow,
+            onPage, onSelect, onAction, onAdjust, onChoose, onSet, onSetDone, onLogChoice, onQuitChoice) else {
+        val c = Xd.colors
         Column(
             panel.clip(shape).background(c.solid(c.sheet))
                 .windowInsetsPadding(WindowInsets.safeDrawing.part(top = !portrait, bottom = true, start = true))
@@ -259,6 +271,223 @@ fun InGameMenu(
                     XdButton(stringResource(R.string.menu_exit_game), { onAction(InGameAction.QUIT) }, kind = XdButtonKind.GHOST, icon = XdIcons.exit)
                 }
             }
+        }
+        }
+        }
+    }
+}
+
+// The Xbox 360 Experience's in-game menu, after the console's Metro guide: a charcoal band with the
+// game, a green rule under it, a white list of categories down the left and a grey pane of rows
+// on the right (lighter grey boxes, a white frame on the one the controller is on).
+private val MenuLight = Color(0xFFF8F9F8)
+private val MenuBand = Color(0xFF2B2F2E)
+private val MenuStrip = Color(0xFF222524)
+private val MenuBandSoft = Color(0xFFB4BBB8)
+private val MenuGreen = Color(0xFF7ACB4E)
+private val MenuRule = Color(0xFFD9DCDB)
+
+@Composable
+private fun MetroMenuPanel(
+    panel: Modifier,
+    portrait: Boolean,
+    short: Boolean,
+    roomy: Boolean,
+    controller: Boolean,
+    state: InGameMenuState,
+    model: InGameMenuModel,
+    scrollState: ScrollState,
+    selectedRow: BringIntoViewRequester,
+    onPage: (InGamePage) -> Unit,
+    onSelect: (Int) -> Unit,
+    onAction: (InGameAction) -> Unit,
+    onAdjust: (InGameAction, Int) -> Unit,
+    onChoose: (InGameAction, Int) -> Unit,
+    onSet: (InGameAction, Float) -> Unit,
+    onSetDone: (InGameAction) -> Unit,
+    onLogChoice: (Int) -> Unit,
+    onQuitChoice: (Boolean) -> Unit,
+) {
+    val c = Xd.colors
+    val dialog = state.confirmingQuit || state.logPicker
+    Column(
+        panel.shadow(22.dp, RectangleShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black).background(MenuLight),
+    ) {
+        // The band: the game, how it is, and the figures.
+        XdMetroPanelColors(grey = true) {
+            Column(Modifier.fillMaxWidth().background(MenuBand).windowInsetsPadding(WindowInsets.safeDrawing.part(top = !portrait, start = true))) {
+                MetroHead(model, controller, compactActions = !portrait && !dialog, short = short, onClose = { onAction(InGameAction.RESUME) },
+                    onQuit = { onAction(InGameAction.QUIT) }, onChanges = { onPage(InGamePage.SESSION) })
+                if (model.status.isNotEmpty() && !dialog && roomy) MetroStatus(model.status)
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(3.dp).background(c.acc))
+        Column(
+            Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.part(bottom = true, start = true)),
+        ) {
+            val body = Modifier.weight(1f).fillMaxWidth()
+            when {
+                dialog -> XdMetroPanelColors(grey = true) {
+                    Column(body.background(MetroGreyPane).verticalScroll(scrollState).padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        if (state.confirmingQuit) QuitConfirm(state, selectedRow, onQuitChoice)
+                        else LogPicker(state, model, selectedRow, onLogChoice)
+                    }
+                }
+                portrait -> Column(body) {
+                    MetroTabs(state, controller, onPage)
+                    MetroPane(state, model, scrollState, selectedRow, true, Modifier.weight(1f).fillMaxWidth(),
+                        onSelect, onAction, onAdjust, onChoose, onSet, onSetDone)
+                }
+                else -> Row(body) {
+                    MetroRail(state, controller, short, onPage)
+                    MetroPane(state, model, scrollState, selectedRow, short, Modifier.weight(1f).fillMaxHeight(),
+                        onSelect, onAction, onAdjust, onChoose, onSet, onSetDone)
+                }
+            }
+            if (!dialog && portrait && model.savedChanges > 0) {
+                Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { SavedLine(model, short) { onPage(InGamePage.SESSION) } }
+            }
+            if (controller) {
+                val swap = LocalSwapConfirm.current
+                Box(Modifier.fillMaxWidth().height(1.dp).background(MenuRule))
+                CHints(listOf(XdHint(if (swap) "B" else "A", stringResource(R.string.xd_hint_select)),
+                    XdHint("◀/▶", stringResource(R.string.menu_hint_adjust)),
+                    XdHint("LB/RB", stringResource(R.string.menu_hint_categories)),
+                    XdHint(if (swap) "A" else "B", stringResource(R.string.xd_close)) { onAction(InGameAction.RESUME) }),
+                    Modifier.padding(horizontal = 16.dp), scrim = false)
+            } else if (!dialog && portrait) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    XdButton(stringResource(R.string.menu_continue), { onAction(InGameAction.RESUME) }, kind = XdButtonKind.PRIMARY,
+                        icon = XdIcons.play, modifier = Modifier.weight(1f))
+                    XdButton(stringResource(R.string.menu_exit_game), { onAction(InGameAction.QUIT) }, kind = XdButtonKind.GHOST, icon = XdIcons.exit)
+                }
+            }
+        }
+    }
+}
+
+/** The band's head: the game's art, its name in light type, how it is, and (touch) the buttons. Grey tokens: light on the charcoal. */
+@Composable
+private fun MetroHead(model: InGameMenuModel, controller: Boolean, compactActions: Boolean, short: Boolean, onClose: () -> Unit,
+                      onQuit: () -> Unit, onChanges: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = if (short) 14.dp else 18.dp, vertical = if (short) 8.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (model.art != null) AsyncImage(model.art, null,
+            Modifier.size(if (short) 34.dp else 40.dp, if (short) 44.dp else 52.dp).border(1.dp, Color.White.copy(alpha = 0.35f)),
+            contentScale = ContentScale.Crop)
+        Column(Modifier.weight(1f)) {
+            Text(xdHeading(model.gameName ?: stringResource(R.string.app_name)),
+                style = XdText.h2.copy(fontSize = if (short) 19.sp else 22.sp, fontWeight = FontWeight.Light), color = Color.White,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val subtitle = listOfNotNull(
+                stringResource(if (model.paused) R.string.xd_menu_paused else R.string.xd_menu_running),
+                model.clock?.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            Text(subtitle, style = XdText.small, color = MenuBandSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (compactActions && model.savedChanges > 0) {
+            Row(
+                Modifier.height(32.dp).background(Color.White.copy(alpha = 0.14f)).clickable(onClick = onChanges).padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(XdIcons.save, null, Modifier.size(14.dp), tint = MenuGreen)
+                Text(pluralStringResource(R.plurals.menu_saved_chip, model.savedChanges, model.savedChanges), style = XdText.labelSm, color = Color.White, maxLines = 1)
+            }
+        }
+        if (compactActions && !controller) XdButton(stringResource(R.string.menu_exit_game), onQuit, kind = XdButtonKind.GHOST, icon = XdIcons.exit)
+        if (!controller) XdIconButton(XdIcons.x, stringResource(R.string.menu_continue), onClose)
+    }
+}
+
+/** The figures (FPS, frame time, temperatures…) as a darker strip under the head. */
+@Composable
+private fun MetroStatus(status: List<MenuStat>) {
+    Row(
+        Modifier.fillMaxWidth().background(MenuStrip).horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (s in status) {
+            Text(buildAnnotatedString {
+                s.label?.let { append(it); append(' ') }
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color.White)) { append(s.value) }
+                s.unit?.let { append(' '); append(it) }
+            }, style = XdText.small, color = MenuBandSoft, maxLines = 1)
+        }
+    }
+}
+
+/** Landscape: the categories as a white list, the chosen one filled green, in lowercase light type; LB and RB at the ends. */
+@Composable
+private fun MetroRail(state: InGameMenuState, controller: Boolean, short: Boolean, onPage: (InGamePage) -> Unit) {
+    val c = Xd.colors
+    Column(
+        Modifier.width(if (short) 152.dp else 180.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        if (controller) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ButtonGlyph("LB") }
+        for (page in InGamePage.entries) {
+            val selected = page == state.page
+            Row(
+                Modifier.fillMaxWidth().height(if (short) 40.dp else 48.dp).background(if (selected) c.acc else Color.Transparent)
+                    .clickable(role = Role.Tab) { onPage(page) }.semantics { this.selected = selected }.padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(page.icon(), null, Modifier.size(20.dp), tint = if (selected) c.onAcc else c.fg3)
+                Text(xdHeading(page.label()), style = XdText.label.copy(fontSize = 16.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
+                    color = if (selected) c.onAcc else c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (controller) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ButtonGlyph("RB") }
+    }
+}
+
+/** Portrait: the same list as a row of square tabs along the top. */
+@Composable
+private fun MetroTabs(state: InGameMenuState, controller: Boolean, onPage: (InGamePage) -> Unit) {
+    val c = Xd.colors
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (controller) ButtonGlyph("LB")
+        for (page in InGamePage.entries) {
+            val selected = page == state.page
+            Row(
+                Modifier.height(40.dp).background(if (selected) c.acc else Color.Transparent)
+                    .clickable(role = Role.Tab) { onPage(page) }.semantics { this.selected = selected }.padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(page.icon(), null, Modifier.size(18.dp), tint = if (selected) c.onAcc else c.fg3)
+                Text(xdHeading(page.label()), style = XdText.label.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
+                    color = if (selected) c.onAcc else c.fg, maxLines = 1)
+            }
+        }
+        if (controller) ButtonGlyph("RB")
+    }
+}
+
+/** The grey pane: the category's name big and light, then its rows as lighter grey boxes. */
+@Composable
+private fun MetroPane(
+    state: InGameMenuState,
+    model: InGameMenuModel,
+    scrollState: ScrollState,
+    selectedRow: BringIntoViewRequester,
+    short: Boolean,
+    modifier: Modifier,
+    onSelect: (Int) -> Unit,
+    onAction: (InGameAction) -> Unit,
+    onAdjust: (InGameAction, Int) -> Unit,
+    onChoose: (InGameAction, Int) -> Unit,
+    onSet: (InGameAction, Float) -> Unit,
+    onSetDone: (InGameAction) -> Unit,
+) {
+    XdMetroPanelColors(grey = true) {
+        val g = Xd.colors
+        Column(modifier.background(MetroGreyPane).padding(horizontal = 12.dp).padding(top = 8.dp)) {
+            if (!short) Text(xdHeading(state.page.label()), style = XdText.h2.copy(fontSize = 22.sp, fontWeight = FontWeight.Light), color = g.fg,
+                maxLines = 1, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
+            Rows(state, model, scrollState, selectedRow, Modifier.weight(1f).fillMaxWidth(), onSelect, onAction, onAdjust, onChoose, onSet, onSetDone)
         }
     }
 }
@@ -440,7 +669,9 @@ private fun HudPreviewBox(preview: HudPreview) {
 
 @Composable
 private fun GroupHead(text: String, first: Boolean) {
-    Text(text.uppercase(), style = XdText.cardHead.copy(fontSize = 10.5.sp), color = Xd.colors.fg3,
+    if (XdSkin.x360) Text(text.lowercase(), style = XdText.label.copy(fontSize = 15.sp, fontWeight = FontWeight.Light), color = Xd.colors.fg2,
+        modifier = Modifier.padding(start = 2.dp, top = if (first) 0.dp else 12.dp, bottom = 2.dp))
+    else Text(text.uppercase(), style = XdText.cardHead.copy(fontSize = 10.5.sp), color = Xd.colors.fg3,
         modifier = Modifier.padding(start = 4.dp, top = if (first) 0.dp else 10.dp, bottom = 2.dp))
 }
 
@@ -470,8 +701,8 @@ private fun MenuRow(
             // U02: the controller's highlight is the screen reader's "selected", for the row and its title.
             .semantics(mergeDescendants = true) { this.selected = selected }
             .clip(shape)
-            .background(if (selected) c.acc.copy(alpha = 0.2f).compositeOver(c.solid(c.s1)) else c.s1)
-            .then(if (selected) Modifier.border(2.dp, c.acc, shape) else Modifier)
+            .background(if (selected) c.acc.copy(alpha = if (XdSkin.x360) 0.4f else 0.2f).compositeOver(c.solid(c.s1)) else c.s1)
+            .then(if (selected) Modifier.border(2.dp, if (XdSkin.x360) c.fg else c.acc, shape) else Modifier)
             .then(if (tappable) Modifier.clickable(enabled = value.enabled, role = Role.Button, onClick = onClick) else Modifier)
             .alpha(if (value.enabled) 1f else 0.45f)
             .padding(horizontal = 14.dp, vertical = 9.dp),
@@ -536,18 +767,19 @@ private fun TitleLine(title: String, value: MenuValue, danger: Boolean, under: B
 @Composable
 private fun OptionPill(text: String, on: Boolean, check: Boolean, cursor: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val c = Xd.colors
-    val shape = RoundedCornerShape(50)
+    val metro = XdSkin.x360
+    val shape = if (metro) xdRound(0.dp) else RoundedCornerShape(50)
     Row(
         Modifier.height(32.dp).clip(shape)
-            .background(if (on) c.acc.copy(alpha = 0.22f).compositeOver(c.solid(c.s2)) else c.s2)
-            .then(if (on || cursor) Modifier.border(if (cursor) 2.dp else 1.dp, if (cursor) c.fg else c.acc.copy(alpha = 0.6f), shape) else Modifier)
+            .background(if (on) (if (metro) c.acc else c.acc.copy(alpha = 0.22f).compositeOver(c.solid(c.s2))) else c.s2)
+            .then(if (cursor || (on && !metro)) Modifier.border(if (cursor) 2.dp else 1.dp, if (cursor) c.fg else c.acc.copy(alpha = 0.6f), shape) else Modifier)
             .clickable(enabled = enabled, role = if (check) Role.Checkbox else Role.RadioButton, onClick = onClick)
             .semantics { selected = on }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        if (check && on) Icon(XdIcons.check, null, Modifier.size(14.dp), tint = c.acc)
-        Text(text, style = XdText.chip, color = if (on) c.fg else c.fg2, maxLines = 1)
+        if (check && on) Icon(XdIcons.check, null, Modifier.size(14.dp), tint = if (metro) c.onAcc else c.acc)
+        Text(text, style = XdText.chip, color = if (on) (if (metro) c.onAcc else c.fg) else c.fg2, maxLines = 1)
     }
 }
 

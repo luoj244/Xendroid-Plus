@@ -123,9 +123,10 @@ fun PhoneControllerForm(
         subtitle = stringResource(R.string.xd_pc_sub),
         onBack = onBack,
         headIcon = XdIcons.phone,
+        side = { XdNote(stringResource(R.string.xd_pc_intro), tone = NoteTone.INFO, icon = XdIcons.info) },
     ) {
+        val c = Xd.colors
         Column(Modifier.widthIn(max = 680.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            XdNote(stringResource(R.string.xd_pc_intro), tone = NoteTone.INFO, icon = XdIcons.info)
             XdCard(Modifier.fillMaxWidth()) {
                 val context = LocalContext.current
                 var btPermGranted by remember { mutableStateOf(CompanionBluetooth.hasConnectPermission(context)) }

@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -583,6 +585,12 @@ fun XdSingleScreen(
     onPad: ((PadButton) -> Boolean)? = null,
     /** False for a modal flow (the folder browser): no rail or bottom bar to wander off mid-way. */
     showNav: Boolean = true,
+    /**
+     * What goes on the white left side in the Xbox 360 Experience (a summary, the filters, the
+     * game list…), the content then on the grey right side. Anywhere else, or in portrait, it is
+     * the first thing in the column, before [content].
+     */
+    side: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = Xd.colors
@@ -591,8 +599,9 @@ fun XdSingleScreen(
             Column(Modifier.fillMaxSize()) {
                 CHead(title, subtitle, onBack, lead = null, headIcon = headIcon, actions = actions)
                 XdPanel(Modifier.weight(1f).fillMaxWidth().then(if (XdSkin.x360) Modifier.padding(start = 48.dp, end = 48.dp, top = 4.dp, bottom = 28.dp) else Modifier)) {
-                    if (scroll) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 18.dp), content = content)
-                    else Column(Modifier.fillMaxSize().padding(start = 22.dp, end = 22.dp, top = 8.dp), content = content)
+                    SingleBody(side, headIcon, scroll,
+                        if (scroll) PaddingValues(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 18.dp) else PaddingValues(start = 22.dp, end = 22.dp, top = 8.dp),
+                        content)
                 }
             }
         }
@@ -604,8 +613,9 @@ fun XdSingleScreen(
             Column(m.windowInsetsPadding(WindowInsets.safeDrawing.part(top = true, end = !portrait))) {
                 BTopBar(title, subtitle = subtitle, onBack = onBack, portrait = portrait, actions = actions)
                 XdPanel(Modifier.weight(1f).fillMaxWidth().then(if (XdSkin.x360) Modifier.padding(start = 48.dp, end = 48.dp, top = 4.dp, bottom = 28.dp) else Modifier)) {
-                    if (scroll) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp), content = content)
-                    else Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 14.dp), content = content)
+                    SingleBody(side, headIcon, scroll,
+                        if (scroll) PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp) else PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp),
+                        content)
                 }
             }
         }
@@ -615,6 +625,55 @@ fun XdSingleScreen(
             else -> Row(Modifier.fillMaxSize()) { BRail(area); body(Modifier.weight(1f)) }
         }
         overlay?.invoke(this)
+    }
+}
+
+/**
+ * The body of a [XdSingleScreen]. In the Xbox 360 Experience, in landscape, a screen that gives a
+ * [side] is laid out as the console laid its pages: a white left side with a green tile of the
+ * screen's icon and the side's items, a grey right side with the content (its boxes in the lighter
+ * grey). Otherwise one column, the side's items first.
+ */
+@Composable
+private fun SingleBody(
+    side: (@Composable ColumnScope.() -> Unit)?,
+    icon: ImageVector,
+    scroll: Boolean,
+    pad: PaddingValues,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val stacked: @Composable ColumnScope.() -> Unit = {
+        if (side != null) {
+            side()
+            Spacer(Modifier.height(12.dp))
+        }
+        content()
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (XdSkin.x360 && side != null && maxWidth > maxHeight) {
+            val c = Xd.colors
+            Row(Modifier.fillMaxSize()) {
+                val left = Modifier.weight(0.34f).fillMaxHeight()
+                val right = Modifier.weight(0.66f).fillMaxHeight()
+                Column(
+                    left.background(Color(0xFFF8F9F8)).verticalScroll(rememberScrollState())
+                        .padding(start = pad.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr), end = 14.dp, top = 16.dp, bottom = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(Modifier.size(64.dp).background(c.acc), contentAlignment = Alignment.Center) {
+                        Icon(icon, null, Modifier.size(34.dp), tint = c.onAcc)
+                    }
+                    side()
+                }
+                XdMetroPanelColors(grey = true) {
+                    Box(right.background(MetroGreyPane)) {
+                        if (scroll) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pad), content = content)
+                        else Column(Modifier.fillMaxSize().padding(pad), content = content)
+                    }
+                }
+            }
+        } else if (scroll) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pad), content = stacked)
+        else Column(Modifier.fillMaxSize().padding(pad), content = stacked)
     }
 }
 
@@ -693,7 +752,8 @@ fun ButtonGlyph(button: String, size: Dp = 22.dp) {
         "B" -> Color(0xFFD8352A) to Color.White
         "X" -> Color(0xFF1D7FD1) to Color.White
         "Y" -> Color(0xFFE0B015) to Color(0xFF1D1600)
-        else -> Color.White.copy(alpha = 0.2f) to Color.White
+        // The Xbox 360 Experience: a solid grey, so it reads on the light panels as well as the dark floor.
+        else -> (if (XdSkin.x360) Color(0xFF5C6160) else Color.White.copy(alpha = 0.2f)) to Color.White
     }
     val round = button.length == 1 && button[0].isLetter()
     Box(

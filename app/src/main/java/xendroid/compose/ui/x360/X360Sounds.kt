@@ -2,7 +2,9 @@ package xendroid.compose.ui.x360
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.media.SoundPool
+import android.media.audiofx.LoudnessEnhancer
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -12,6 +14,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -50,15 +53,11 @@ internal class X360SoundPlayer(private val context: Context) {
 
     /** Renders what is missing from the cache and loads everything; off the main thread. */
     suspend fun load() = withContext(Dispatchers.IO) {
-        val dir = File(context.cacheDir, "x360-sounds").apply { mkdirs() }
         for (sound in X360Sound.entries) {
+            // The startup has a player of its own ([X360StartupAudio]).
+            if (sound == X360Sound.STARTUP) continue
             runCatching {
-                val file = File(dir, "${sound.name.lowercase()}-$VERSION.wav")
-                if (!file.isFile) {
-                    val tmp = File(dir, file.name + ".tmp")
-                    tmp.writeBytes(X360Synth.wav(X360Synth.render(sound)))
-                    tmp.renameTo(file)
-                }
+                val file = builtInFile(context, sound)
                 synchronized(builtIn) { builtIn[sound] = file }
                 val own = X360Custom.soundFile(context, sound)
                 val id = pool.load((own ?: file).path, 1)
@@ -88,9 +87,98 @@ internal class X360SoundPlayer(private val context: Context) {
         X360Sound.LAUNCH, X360Sound.STARTUP -> 1f
     }
 
-    private companion object {
+    companion object {
         /** Bump when [X360Synth] changes a sound, so the cached WAVs are rendered again. */
-        const val VERSION = "v3"
+        private const val VERSION = "v3"
+
+        /** The built-in [sound] as a WAV in the cache, rendered the first time. Blocking. */
+        fun builtInFile(context: Context, sound: X360Sound): File {
+            val dir = File(context.cacheDir, "x360-sounds").apply { mkdirs() }
+            val file = File(dir, "${sound.name.lowercase()}-$VERSION.wav")
+            if (!file.isFile) {
+                val tmp = File(dir, file.name + ".tmp")
+                tmp.writeBytes(X360Synth.wav(X360Synth.render(sound)))
+                tmp.renameTo(file)
+            }
+            return file
+        }
+    }
+}
+
+/**
+ * The startup's sound, on a MediaPlayer of its own and the media volume like the startup video:
+ * the player's own startup sound when there is one, else the built-in chord. In the dashboard's
+ * SoundPool it was the last of the sixteen to load and the startup waited half a second for it, so
+ * it mostly started silent; SoundPool also cuts a sound longer than a few seconds. It plays to its
+ * end even once the dashboard is up, and releases itself then.
+ */
+internal class X360StartupAudio private constructor(private val player: MediaPlayer, private val enhancer: LoudnessEnhancer?) {
+    private var released = false
+    private var started = false
+
+    fun start() {
+        if (released || started) return
+        started = true
+        runCatching { player.start() }
+    }
+
+    /** Its level, 0 to 1 (a fade as the startup is skipped). */
+    fun volume(v: Float) {
+        if (!released) runCatching { player.setVolume(v, v) }
+    }
+
+    fun release() {
+        if (released) return
+        released = true
+        runCatching { enhancer?.release() }
+        runCatching { player.release() }
+    }
+
+    /** Released if it never played; one that plays goes on to its end. */
+    fun releaseUnlessPlaying() {
+        if (!started) release()
+    }
+
+    companion object {
+        /**
+         * Ready to play: the player's startup sound, or the built-in chord when there is none or it
+         * will not play. [boostDb] makes it louder (the startup video's setting, when it plays over
+         * the video). Null if neither plays. Off the main thread.
+         */
+        suspend fun prepare(context: Context, boostDb: Int = 0): X360StartupAudio? = withContext(Dispatchers.IO) {
+            val own = X360Custom.soundFile(context, X360Sound.STARTUP)
+            val files = listOfNotNull(own) + listOfNotNull(runCatching { X360SoundPlayer.builtInFile(context, X360Sound.STARTUP) }.getOrNull())
+            for (file in files) {
+                val player = MediaPlayer()
+                val ok = runCatching {
+                    player.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build(),
+                    )
+                    player.setDataSource(file.path)
+                    player.prepare()
+                }.isSuccess
+                if (!ok) {
+                    Log.w("X360Sounds", "The startup sound ${file.name} will not play")
+                    player.release()
+                    continue
+                }
+                // Given up on meanwhile (the startup did not wait): not kept.
+                if (!isActive) { player.release(); return@withContext null }
+                val enhancer = if (boostDb > 0) runCatching {
+                    LoudnessEnhancer(player.audioSessionId).apply {
+                        setTargetGain(boostDb * 100)
+                        setEnabled(true)
+                    }
+                }.getOrNull() else null
+                val audio = X360StartupAudio(player, enhancer)
+                player.setOnCompletionListener { audio.release() }
+                return@withContext audio
+            }
+            null
+        }
     }
 }
 

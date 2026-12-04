@@ -77,21 +77,21 @@ fun AboutScreen(
     val device by produceState<List<Pair<Int, String>>?>(null) { value = withContext(Dispatchers.IO) { DeviceInfo.rows(context) } }
     val report by produceState<CoreReport?>(null, device) { value = withContext(Dispatchers.IO) { DeviceInfo.coreReport() } }
     XdSingleScreen(title = stringResource(R.string.lib_menu_about), subtitle = "${stringResource(R.string.app_name)} · ${versionLine()}", onBack = onBack,
-        headIcon = XdIcons.info) {
+        headIcon = XdIcons.info,
+        // The app: its logo, name, maker and version (the white left side in the Xbox 360 Experience).
+        side = {
+            XdLogo(56.dp)
+            Column {
+                Text(stringResource(R.string.app_name), style = XdText.h1, color = Xd.colors.fg)
+                Text(stringResource(R.string.ab_creator), style = XdText.bodySm, color = Xd.colors.fg2)
+                Text(stringResource(R.string.ab_version, versionLine()), style = XdText.small, color = Xd.colors.fg3)
+            }
+            Text(stringResource(R.string.xd_fr_tagline), style = XdText.bodySm, color = Xd.colors.fg2)
+        }) {
         BoxWithConstraints {
             val wide = maxWidth > 640.dp
+            val c = Xd.colors
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                XdCard(Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        XdLogo(56.dp)
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.app_name), style = XdText.h1, color = c.fg)
-                            Text(stringResource(R.string.ab_creator), style = XdText.bodySm, color = c.fg2)
-                            Text(stringResource(R.string.ab_version, versionLine()), style = XdText.small, color = c.fg3)
-                            Text(stringResource(R.string.xd_fr_tagline), style = XdText.bodySm, color = c.fg2)
-                        }
-                    }
-                }
                 XdTwoColumns(wide, left = {
                     XdCard(Modifier.fillMaxWidth(), title = stringResource(R.string.ab_device), icon = XdIcons.phone) {
                         XdKv(device.orEmpty().map { (label, value) -> stringResource(label) to value })

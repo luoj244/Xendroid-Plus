@@ -316,11 +316,11 @@ private fun KeyCaptureSheet(label: String, current: String, onKey: (Int) -> Unit
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(Modifier.size(64.dp).clip(CircleShape).background(c.acc.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-                Icon(XdIcons.gamepad, null, Modifier.size(30.dp), tint = c.acc)
+            Box(Modifier.size(64.dp).clip(CircleShape).background(Xd.colors.acc.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                Icon(XdIcons.gamepad, null, Modifier.size(30.dp), tint = Xd.colors.acc)
             }
-            Text(stringResource(R.string.km_waiting), style = XdText.label, color = c.fg)
-            Text(stringResource(R.string.km_now, current), style = XdText.small, color = c.fg3)
+            Text(stringResource(R.string.km_waiting), style = XdText.label, color = Xd.colors.fg)
+            Text(stringResource(R.string.km_now, current), style = XdText.small, color = Xd.colors.fg3)
         }
     }
 }

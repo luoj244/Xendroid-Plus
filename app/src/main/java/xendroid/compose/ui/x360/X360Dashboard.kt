@@ -279,9 +279,20 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
         goTo(X360Channel.HOME.ordinal)
     }
 
+    // Counts the buttons pressed while the startup plays; any of them skips it.
+    var skipSignal by remember { mutableIntStateOf(0) }
+
     CompositionLocalProvider(LocalX360Sound provides sound) {
         Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
             val code = e.nativeKeyEvent.keyCode
+            if (booting) {
+                // Any button skips the startup (Back has its own way, the volume keys stay the system's).
+                if (code == AndroidKeyEvent.KEYCODE_BACK || code == AndroidKeyEvent.KEYCODE_VOLUME_UP ||
+                    code == AndroidKeyEvent.KEYCODE_VOLUME_DOWN || code == AndroidKeyEvent.KEYCODE_VOLUME_MUTE ||
+                    code == AndroidKeyEvent.KEYCODE_POWER) return@onPreviewKeyEvent false
+                if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) skipSignal++
+                return@onPreviewKeyEvent true
+            }
             when (code) {
                 AndroidKeyEvent.KEYCODE_BUTTON_SELECT, AndroidKeyEvent.KEYCODE_BUTTON_START -> {
                     if (e.type == KeyEventType.KeyDown) {
@@ -392,7 +403,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
             if (actions.preparing) {
                 CircularProgressIndicator(Modifier.align(Alignment.BottomEnd).padding(28.dp).size(30.dp), color = X360Colors.green, strokeWidth = 3.dp)
             }
-            if (booting) X360Startup(onDone = {
+            if (booting) X360Startup(soundsOn = soundsOn, skipSignal = skipSignal, onDone = {
                 X360ExperienceStore.startupPending = false
                 booting = false
             })

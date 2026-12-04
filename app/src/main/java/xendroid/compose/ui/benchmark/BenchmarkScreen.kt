@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -124,12 +125,23 @@ fun BenchmarkScreen(
         links.gameName(id) ?: loaded?.get(id)?.firstOrNull()?.let { MissingTitles.nameFromPath(it.run.gamePath, id) } ?: id
     }
 
+    // The games with runs to compare, as the white left side in the Xbox 360 Experience.
+    val gameChips: (@Composable ColumnScope.() -> Unit)? =
+        if (loaded != null && games.isNotEmpty() && current != null) ({
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                games.forEach { (id, runs) ->
+                    XdChip(nameOf(id), id == current, { if (id != current) { title = id; labels.clear() } }, count = runs.size)
+                }
+            }
+        }) else null
+
     XdSingleScreen(
         title = stringResource(R.string.lib_menu_compare_runs),
         subtitle = stringResource(R.string.xd_bm_sub),
         onBack = onBack,
         headIcon = XdIcons.ab,
         actions = { XdButton(stringResource(R.string.xd_bm_how), { how = true }, kind = XdButtonKind.GHOST, size = XdButtonSize.SM, icon = XdIcons.info) },
+        side = gameChips,
     ) {
         when {
             loaded == null -> XdEmpty(stringResource(R.string.xd_cm_loading))
@@ -140,11 +152,6 @@ fun BenchmarkScreen(
                 XdNote(stringResource(R.string.xd_bm_none_lead), modifier = Modifier.padding(horizontal = 10.dp))
             }
             else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    games.forEach { (id, runs) ->
-                        XdChip(nameOf(id), id == current, { if (id != current) { title = id; labels.clear() } }, count = runs.size)
-                    }
-                }
                 val runs = loaded[current].orEmpty().sortedBy { it.run.startedAt }
                 val chosen = runs.mapNotNull { c -> labels[c.run.runId]?.let { c.bench.copy(label = it) } }
                 val result = Benchmark.compare(chosen)
@@ -313,10 +320,10 @@ private fun HowSheet(onDismiss: () -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             steps.forEachIndexed { i, step ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(22.dp).clip(CircleShape).background(c.s3), contentAlignment = Alignment.Center) {
-                        Text("${i + 1}", style = XdText.monoNum, color = c.fg2)
+                    Box(Modifier.size(22.dp).clip(CircleShape).background(Xd.colors.s3), contentAlignment = Alignment.Center) {
+                        Text("${i + 1}", style = XdText.monoNum, color = Xd.colors.fg2)
                     }
-                    Text(step, style = XdText.bodySm, color = c.fg2, modifier = Modifier.weight(1f).padding(top = 1.dp))
+                    Text(step, style = XdText.bodySm, color = Xd.colors.fg2, modifier = Modifier.weight(1f).padding(top = 1.dp))
                 }
             }
         }
