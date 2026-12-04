@@ -3,6 +3,7 @@ package xendroid.compose.ui.x360
 import android.os.SystemClock
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,7 +45,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
@@ -58,7 +61,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import kotlinx.coroutines.delay
 import xendroid.compose.R
+import xendroid.compose.ui.design.ButtonGlyph
+import xendroid.compose.ui.design.LocalSwapConfirm
 import xendroid.compose.ui.design.XdDialogEdgeToEdge
 
 /** The keys' pages: letters and numbers, symbols, accented letters. */
@@ -100,6 +106,14 @@ internal fun X360Keyboard(
     // counts only once it has gone down while the keyboard was open.
     val openedAt = remember { SystemClock.uptimeMillis() }
     val confirmDown = remember { BooleanArray(1) }
+    // The pad's confirm and back buttons as they arrive here: in a window of its own (the keyboard
+    // over a sheet) MainActivity does not turn them into the D-pad's centre and Back, so they come
+    // as the buttons they are (swapped when the player swapped them).
+    val swap = LocalSwapConfirm.current
+    val confirmCode = if (swap) AndroidKeyEvent.KEYCODE_BUTTON_B else AndroidKeyEvent.KEYCODE_BUTTON_A
+    val cancelCode = if (swap) AndroidKeyEvent.KEYCODE_BUTTON_A else AndroidKeyEvent.KEYCODE_BUTTON_B
+    // The focus moved by the player: the opening focus stops being asked for.
+    val moved = remember { BooleanArray(1) }
     BackHandler { onClose() }
 
     fun set(text: String, at: Int) {
@@ -124,7 +138,13 @@ internal fun X360Keyboard(
             .pointerInput(Unit) { detectTapGestures { onClose() } }
             .onPreviewKeyEvent { e ->
                 val native = e.nativeKeyEvent
-                if (native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_CENTER || native.keyCode == AndroidKeyEvent.KEYCODE_BUTTON_A ||
+                if (e.type == KeyEventType.KeyDown && native.keyCode in AndroidKeyEvent.KEYCODE_DPAD_UP..AndroidKeyEvent.KEYCODE_DPAD_RIGHT) moved[0] = true
+                // B (A when swapped), as it comes in a window of its own: closes, as Back does.
+                if (native.keyCode == cancelCode) {
+                    if (e.type == KeyEventType.KeyUp && !native.isCanceled) onClose()
+                    return@onPreviewKeyEvent true
+                }
+                if (native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_CENTER || native.keyCode == confirmCode ||
                     native.keyCode == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER) {
                     return@onPreviewKeyEvent when (e.type) {
                         KeyEventType.KeyDown -> {
@@ -212,10 +232,15 @@ internal fun X360Keyboard(
     }
     LaunchedEffect(Unit) {
         runCatching { first.requestFocus() }
-        // In a window of its own the focus only holds once the window is up: ask again then.
+        // In a window of its own the focus only holds once the window is up: ask again then, and
+        // for a moment more, until the player moves it.
         withFrameNanos { }
         withFrameNanos { }
-        runCatching { first.requestFocus() }
+        repeat(8) {
+            if (moved[0]) return@LaunchedEffect
+            runCatching { first.requestFocus() }
+            delay(120)
+        }
     }
 }
 
@@ -263,6 +288,25 @@ private fun TypedText(text: String, cursor: Int, keyH: Dp) {
     }
 }
 
+/**
+ * A pad's confirm button on the key that has the focus, for a window of its own, where the key's
+ * click does not take it. The key's own click goes first and, where it takes the button, this
+ * never sees it.
+ */
+private fun Modifier.padPress(confirm: Int, onPress: () -> Unit): Modifier = onKeyEvent { e ->
+    val native = e.nativeKeyEvent
+    if (native.keyCode != confirm) false
+    else {
+        if (e.type == KeyEventType.KeyDown && native.repeatCount == 0) onPress()
+        true
+    }
+}
+
+/** The pad's confirm button as it arrives in this window (see [X360Keyboard]). */
+@Composable
+private fun confirmButton(): Int =
+    if (LocalSwapConfirm.current) AndroidKeyEvent.KEYCODE_BUTTON_B else AndroidKeyEvent.KEYCODE_BUTTON_A
+
 /** A key's look: white with a grey edge, green with white words while it has the selection. */
 private fun keyLook(focused: Boolean, on: Boolean = false, done: Boolean = false): Pair<Color, Color> = when {
     focused -> FOCUS to Color.White
@@ -276,8 +320,10 @@ private fun CharKey(ch: String, h: Dp, modifier: Modifier, onPress: () -> Unit) 
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val (bg, fg) = keyLook(focused)
+    val confirm = confirmButton()
     Box(
         modifier.height(h).border(1.dp, if (focused) FOCUS else KEY_EDGE).background(bg)
+            .padPress(confirm, onPress)
             .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onPress),
         contentAlignment = Alignment.Center,
     ) {
@@ -291,8 +337,10 @@ private fun WideKey(label: String, button: String, buttonColor: Color, h: Dp, mo
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val (bg, fg) = keyLook(focused)
+    val confirm = confirmButton()
     Row(
         modifier.height(h).border(1.dp, if (focused) FOCUS else KEY_EDGE).background(bg)
+            .padPress(confirm, onPress)
             .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onPress)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -316,15 +364,74 @@ private fun ColumnScope.SideKey(
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val (bg, fg) = keyLook(focused, on, done)
+    val confirm = confirmButton()
     Column(
         Modifier.fillMaxWidth().height(h).border(1.dp, if (focused) FOCUS else KEY_EDGE).background(bg)
+            .padPress(confirm, onPress)
             .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onPress)
             .padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
-        PadButton(button, if (focused || done) Color.White else Color(0xFF2C2E2D), h * 0.3f, ink = focused || done)
+        KeyIcon(button, h * 0.34f, light = focused || done)
         Text(label, style = x360Style(h * 0.22f), color = fg, maxLines = 1, textAlign = TextAlign.Center)
+    }
+}
+
+/**
+ * A side key's mark, after the console's: a dark arrow beside the bumper that moves the cursor,
+ * the trigger (symbols, accents), the pressed stick (caps), a play disc (done). [light] on a key
+ * that is green (it has the selection, or is Done): the arrow and disc turn white.
+ */
+@Composable
+private fun KeyIcon(name: String, h: Dp, light: Boolean) {
+    val ink = if (light) Color.White else Color(0xFF2B2D2C)
+    when (name) {
+        "LB" -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            CursorArrow(left = true, h * 0.62f, ink)
+            ButtonGlyph("LB", h * 0.78f)
+        }
+        "RB" -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            ButtonGlyph("RB", h * 0.78f)
+            CursorArrow(left = false, h * 0.62f, ink)
+        }
+        "\u25B6" -> PlayDisc(h * 0.82f, ink, if (light) Color(0xFF4C9A2A) else Color.White)
+        else -> ButtonGlyph(name, h * 0.8f)
+    }
+}
+
+/** A block arrow, the way the cursor moves. */
+@Composable
+private fun CursorArrow(left: Boolean, h: Dp, color: Color) {
+    Canvas(Modifier.size(h * 1.25f, h)) {
+        val w = this.size.width
+        val ht = this.size.height
+        val head = w * 0.5f
+        val top = (ht - ht * 0.36f) / 2f
+        val bottom = (ht + ht * 0.36f) / 2f
+        val p = Path().apply {
+            if (left) {
+                moveTo(0f, ht / 2f); lineTo(head, 0f); lineTo(head, top); lineTo(w, top)
+                lineTo(w, bottom); lineTo(head, bottom); lineTo(head, ht)
+            } else {
+                moveTo(w, ht / 2f); lineTo(w - head, 0f); lineTo(w - head, top); lineTo(0f, top)
+                lineTo(0f, bottom); lineTo(w - head, bottom); lineTo(w - head, ht)
+            }
+            close()
+        }
+        drawPath(p, color)
+    }
+}
+
+/** Done: a disc with a play triangle, as the console's Start button. */
+@Composable
+private fun PlayDisc(d: Dp, disc: Color, mark: Color) {
+    Canvas(Modifier.size(d)) {
+        val s = this.size.minDimension
+        drawCircle(disc)
+        drawPath(Path().apply {
+            moveTo(s * 0.40f, s * 0.27f); lineTo(s * 0.73f, s * 0.5f); lineTo(s * 0.40f, s * 0.73f); close()
+        }, mark)
     }
 }
 

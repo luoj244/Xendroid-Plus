@@ -1,6 +1,7 @@
 package xendroid.compose.ui.design
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -66,6 +67,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
@@ -75,6 +79,9 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -719,10 +726,12 @@ private const val PAGE_STEPS = 6
 
 /** The hints bar along the bottom of controller screens. */
 @Composable
-fun CHints(hints: List<XdHint>, modifier: Modifier = Modifier, trailing: String? = null, scrim: Boolean = true) {
+fun CHints(hints: List<XdHint>, modifier: Modifier = Modifier, trailing: String? = null, scrim: Boolean = true, height: Dp = 42.dp) {
     val c = Xd.colors
+    // A slim bar (a panel's foot) takes smaller glyphs and type.
+    val slim = height < 36.dp
     Row(
-        modifier.fillMaxWidth().height(42.dp)
+        modifier.fillMaxWidth().height(height)
             // [scrim] false: inside a panel, which has its own background and padding.
             .then(if (scrim && !XdSkin.x360) Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f)))) else Modifier)
             .horizontalScroll(rememberScrollState()).padding(horizontal = if (scrim) 20.dp else 0.dp),
@@ -733,8 +742,8 @@ fun CHints(hints: List<XdHint>, modifier: Modifier = Modifier, trailing: String?
                 Modifier.clip(xdRound(8.dp)).then(if (h.onClick != null) Modifier.clickable(onClick = h.onClick) else Modifier),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                for (b in h.buttons.split('/')) ButtonGlyph(b)
-                Text(xdHeading(h.label), style = XdText.labelSm.copy(fontSize = 12.5.sp), color = c.fg2, maxLines = 1)
+                for (b in h.buttons.split('/')) ButtonGlyph(b, if (slim) 19.dp else 22.dp)
+                Text(xdHeading(h.label), style = XdText.labelSm.copy(fontSize = if (slim) 11.5.sp else 12.5.sp), color = c.fg2, maxLines = 1)
             }
         }
         if (trailing != null) {
@@ -747,6 +756,23 @@ fun CHints(hints: List<XdHint>, modifier: Modifier = Modifier, trailing: String?
 /** A controller button as on the pad: A green, B red, X blue, Y yellow; shoulders and menus grey. */
 @Composable
 fun ButtonGlyph(button: String, size: Dp = 22.dp) {
+    // The Xbox 360 Experience draws the bumpers as the console does (see [Bumper]).
+    if (XdSkin.x360 && (button == "LB" || button == "RB")) {
+        Bumper(button, size)
+        return
+    }
+    if (XdSkin.x360 && button in DPAD_ARROWS) {
+        DpadGlyph(button, size)
+        return
+    }
+    if (XdSkin.x360 && (button == "LT" || button == "RT")) {
+        Trigger(button, size)
+        return
+    }
+    if (XdSkin.x360 && (button == "L3" || button == "R3")) {
+        Stick(button, size)
+        return
+    }
     val (bg, fg) = when (button) {
         "A" -> Color(0xFF3F9E1B) to Color.White
         "B" -> Color(0xFFD8352A) to Color.White
@@ -761,7 +787,166 @@ fun ButtonGlyph(button: String, size: Dp = 22.dp) {
             .padding(horizontal = if (round) 0.dp else 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(button, style = XdText.tiny.copy(fontWeight = FontWeight.ExtraBold, fontSize = if (round) 11.sp else 10.sp), color = fg, maxLines = 1)
+        Text(button, style = XdText.tiny.copy(fontWeight = FontWeight.ExtraBold, fontSize = if (round) (size.value / 2f).sp else 10.sp), color = fg, maxLines = 1)
+    }
+}
+
+/**
+ * LB / RB as the console draws them: a dark shoulder button, flat along the foot with the outer
+ * top corner cut away (the left one mirrored), the letters in white. A pale edge keeps it from
+ * vanishing on a dark floor.
+ */
+@Composable
+private fun Bumper(label: String, size: Dp) {
+    val left = label == "LB"
+    val shape = remember(left) { BumperShape(left) }
+    val h = size * PAD_SCALE
+    Box(
+        Modifier.height(h).widthIn(min = h * 1.5f).clip(shape).background(PadDark)
+            .border(1.dp, Color.White.copy(alpha = 0.3f), shape)
+            .padding(start = if (left) 8.dp else 5.dp, end = if (left) 5.dp else 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = XdText.tiny.copy(fontWeight = FontWeight.ExtraBold, fontSize = if (size < 20.dp) 9.sp else 10.sp),
+            color = Color.White, maxLines = 1)
+    }
+}
+
+private const val PAD_SCALE = 0.95f
+/** The charcoal of the console's pad and bumpers. */
+private val PadDark = Color(0xFF494949)
+private val PadDisc = Color(0xFFA0A0A0)
+private val DPAD_ARROWS = setOf("\u25C0", "\u25B6", "\u25B2", "\u25BC")
+
+/**
+ * A d-pad direction as the console draws it: a round pad (light grey), its dark cross with curved
+ * shoulders, and a white triangle on the arm that is meant (◀ ▶ ▲ ▼).
+ */
+@Composable
+private fun DpadGlyph(button: String, size: Dp) {
+    val d = size * PAD_SCALE
+    Canvas(Modifier.size(d).clip(CircleShape)) {
+        val s = this.size.minDimension
+        drawRect(PadDisc)
+        val c = s / 2f
+        val a = s * 0.20f   // half the arm's width
+        val f = s * 0.17f   // the curve where two arms meet
+        val cross = Path().apply {
+            moveTo(c - a, 0f)
+            lineTo(c + a, 0f)
+            lineTo(c + a, c - a - f)
+            quadraticBezierTo(c + a, c - a, c + a + f, c - a)
+            lineTo(s, c - a)
+            lineTo(s, c + a)
+            lineTo(c + a + f, c + a)
+            quadraticBezierTo(c + a, c + a, c + a, c + a + f)
+            lineTo(c + a, s)
+            lineTo(c - a, s)
+            lineTo(c - a, c + a + f)
+            quadraticBezierTo(c - a, c + a, c - a - f, c + a)
+            lineTo(0f, c + a)
+            lineTo(0f, c - a)
+            lineTo(c - a - f, c - a)
+            quadraticBezierTo(c - a, c - a, c - a, c - a - f)
+            close()
+        }
+        drawPath(cross, PadDark)
+        val tip = s * 0.09f
+        val base = s * 0.30f
+        val half = s * 0.115f
+        val arrow = Path().apply {
+            when (button) {
+                "\u25C0" -> { moveTo(tip, c); lineTo(base, c - half); lineTo(base, c + half) }
+                "\u25B6" -> { moveTo(s - tip, c); lineTo(s - base, c - half); lineTo(s - base, c + half) }
+                "\u25B2" -> { moveTo(c, tip); lineTo(c - half, base); lineTo(c + half, base) }
+                else -> { moveTo(c, s - tip); lineTo(c - half, s - base); lineTo(c + half, s - base) }
+            }
+            close()
+        }
+        drawPath(arrow, Color.White)
+    }
+}
+
+/** LT / RT as the console draws them: a dark trigger, its foot sweeping away on the inside, the letters in white. */
+@Composable
+private fun Trigger(label: String, size: Dp) {
+    val left = label == "LT"
+    val shape = remember(left) { TriggerShape(left) }
+    val h = size * 1.1f
+    Box(
+        Modifier.height(h).width(h * 0.8f).clip(shape).background(PadDark).border(1.dp, Color.White.copy(alpha = 0.3f), shape)
+            .padding(bottom = h * 0.12f),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = XdText.tiny.copy(fontWeight = FontWeight.ExtraBold, fontSize = if (size < 20.dp) 8.sp else 9.sp),
+            color = Color.White, maxLines = 1)
+    }
+}
+
+/** L3 / R3 as the console draws a stick pressed in: a dark cap on its stem, a small arrow above, the side's letter on the cap. */
+@Composable
+private fun Stick(label: String, size: Dp) {
+    val h = size * 1.1f
+    Box(Modifier.size(h * 0.95f, h), contentAlignment = Alignment.TopCenter) {
+        Canvas(Modifier.matchParentSize()) {
+            val w = this.size.width
+            val ht = this.size.height
+            drawPath(Path().apply {
+                moveTo(w * 0.38f, 0f); lineTo(w * 0.62f, 0f); lineTo(w * 0.5f, ht * 0.18f); close()
+            }, PadDark)
+            drawPath(Path().apply {
+                moveTo(w * 0.40f, ht * 0.60f); lineTo(w * 0.60f, ht * 0.60f); lineTo(w * 0.62f, ht * 0.86f)
+                lineTo(w * 0.84f, ht); lineTo(w * 0.16f, ht); lineTo(w * 0.38f, ht * 0.86f); close()
+            }, PadDark)
+            drawOval(PadDark, topLeft = Offset(0f, ht * 0.24f), size = Size(w, ht * 0.50f))
+        }
+        Text(label.take(1), style = XdText.tiny.copy(fontWeight = FontWeight.ExtraBold, fontSize = if (size < 20.dp) 7.sp else 8.sp),
+            color = Color.White, maxLines = 1, modifier = Modifier.padding(top = h * 0.37f))
+    }
+}
+
+/** The trigger's outline: LT, the foot sweeping up to the right (mirrored for RT). */
+private class TriggerShape(private val left: Boolean) : Shape {
+    override fun createOutline(size: Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: Density): Outline {
+        val w = size.width
+        val h = size.height
+        val r = w * 0.22f
+        fun x(v: Float) = if (left) v else w - v
+        val p = Path().apply {
+            moveTo(x(0f), r)
+            quadraticBezierTo(x(0f), 0f, x(r), 0f)
+            lineTo(x(w - r), 0f)
+            quadraticBezierTo(x(w), 0f, x(w), r)
+            lineTo(x(w), 0.55f * h)
+            cubicTo(x(w), 0.80f * h, x(0.60f * w), 0.92f * h, x(0.12f * w), h)
+            lineTo(x(0f), h)
+            close()
+        }
+        return Outline.Generic(p)
+    }
+}
+
+/** The shoulder button's outline: right-hand (RB) with its top-right corner sloping away, or mirrored (LB). */
+private class BumperShape(private val left: Boolean) : Shape {
+    override fun createOutline(size: Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: Density): Outline {
+        val w = size.width
+        val h = size.height
+        val rt = h * 0.30f
+        val rb = h * 0.18f
+        fun x(v: Float) = if (left) w - v else v
+        val p = Path().apply {
+            moveTo(x(rt), 0f)
+            lineTo(x(0.72f * w), 0f)
+            cubicTo(x(0.86f * w), 0f, x(0.96f * w), 0.16f * h, x(w), 0.42f * h)
+            lineTo(x(w), h - rb)
+            quadraticBezierTo(x(w), h, x(w - rb), h)
+            lineTo(x(rb), h)
+            quadraticBezierTo(x(0f), h, x(0f), h - rb)
+            lineTo(x(0f), rt)
+            quadraticBezierTo(x(0f), 0f, x(rt), 0f)
+            close()
+        }
+        return Outline.Generic(p)
     }
 }
 

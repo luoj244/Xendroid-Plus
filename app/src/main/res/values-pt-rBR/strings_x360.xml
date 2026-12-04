@@ -202,8 +202,8 @@
         <item quantity="other">%1$d sons importados</item>
     </plurals>
     <string name="x360_kb_prompt">Digite o que procurar entre seus jogos.</string>
-    <string name="x360_kb_left">Esquerda</string>
-    <string name="x360_kb_right">Direita</string>
+    <string name="x360_kb_left">Cursor</string>
+    <string name="x360_kb_right">Cursor</string>
     <string name="x360_kb_symbols">Símbolos</string>
     <string name="x360_kb_letters">Letras</string>
     <string name="x360_kb_caps">Maiúsc.</string>

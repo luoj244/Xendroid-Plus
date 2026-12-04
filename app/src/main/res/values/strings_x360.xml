@@ -202,8 +202,8 @@
         <item quantity="other">%1$d sounds imported</item>
     </plurals>
     <string name="x360_kb_prompt">Type what to search your games for.</string>
-    <string name="x360_kb_left">Left</string>
-    <string name="x360_kb_right">Right</string>
+    <string name="x360_kb_left">Cursor</string>
+    <string name="x360_kb_right">Cursor</string>
     <string name="x360_kb_symbols">Symbols</string>
     <string name="x360_kb_letters">Letters</string>
     <string name="x360_kb_caps">Caps</string>
