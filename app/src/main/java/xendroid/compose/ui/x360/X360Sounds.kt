@@ -20,15 +20,16 @@ import java.io.File
 
 /**
  * Plays [X360Synth]'s sounds with little delay: each is rendered once into the app's cache as a
- * WAV (kept for the next start) and loaded into a [SoundPool] on the sonification stream, so they
- * follow the media volume and stay quiet under other sounds.
+ * WAV (kept for the next start) and loaded into a [SoundPool] on the game (media) stream, so they
+ * follow the volume buttons like the startup does. (As sonification they played on the system
+ * stream, which the buttons do not change: turned all the way down they were still loud.)
  */
 internal class X360SoundPlayer(private val context: Context) {
     private val pool = SoundPool.Builder()
         .setMaxStreams(6)
         .setAudioAttributes(
             AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setUsage(AudioAttributes.USAGE_GAME)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build(),
         )

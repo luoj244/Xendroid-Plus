@@ -1,6 +1,7 @@
 package xendroid.compose.ui.design
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -155,5 +156,20 @@ object XdIcons {
     val keyboard get() = icon("keyboard", """<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 9.5h.01M9 9.5h.01M12 9.5h.01M15 9.5h.01M18 9.5h.01M6 12.5h.01M9 12.5h.01M12 12.5h.01M15 12.5h.01M18 12.5h.01M8 15.5h8"/>""")
     val message get() = icon("message", """<path d="M4 5.5h16a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H9.5L5 20.5V17H4a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z"/><path d="M7.5 10h9M7.5 13h6"/>""")
     val menu get() = icon("menu", """<path d="M4 7h16M4 12h16M4 17h16"/>""")
-    val dpad get() = icon("dpad", """<path d="M9.5 3.5h5v6h6v5h-6v6h-5v-6h-6v-5h6z"/>""")
+    /**
+     * The console's d-pad, as the button glyphs draw it: a dome (the ring), the cross with its
+     * inside corners rounded, and the triangle of the arm that is meant cut out of it.
+     */
+    val dpad get() = cache.getOrPut("dpad") {
+        val ring = PathParser().parsePathString("M12,2.6 a9.4,9.4 0 1,0 0,18.8 a9.4,9.4 0 1,0 0,-18.8 Z").toNodes()
+        val cross = PathParser().parsePathString(
+            "M9,5 L15,5 L15,7.6 Q15,9 16.4,9 L19,9 L19,15 L16.4,15 Q15,15 15,16.4 L15,19 L9,19 L9,16.4 Q9,15 7.6,15 " +
+                "L5,15 L5,9 L7.6,9 Q9,9 9,7.6 Z " +
+                "M6.4,12 L8.4,10.6 L8.4,13.4 Z",
+        ).toNodes()
+        ImageVector.Builder(name = "dpad", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+            .addPath(pathData = ring, stroke = SolidColor(Color.Black), strokeLineWidth = 1.9f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+            .addPath(pathData = cross, pathFillType = PathFillType.EvenOdd, fill = SolidColor(Color.Black))
+            .build()
+    }
 }

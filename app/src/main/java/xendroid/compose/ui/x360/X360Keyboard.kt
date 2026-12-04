@@ -217,8 +217,8 @@ internal fun X360Keyboard(
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            WideKey(stringResource(R.string.x360_kb_backspace), "X", Color(0xFF2E6FD8), keyH, Modifier.weight(1f)) { backspace() }
-                            WideKey(stringResource(R.string.x360_kb_space), "Y", Color(0xFFE5B620), keyH, Modifier.weight(1f)) { type(" ") }
+                            WideKey(stringResource(R.string.x360_kb_backspace), "X", keyH, Modifier.weight(1f)) { backspace() }
+                            WideKey(stringResource(R.string.x360_kb_space), "Y", keyH, Modifier.weight(1f)) { type(" ") }
                         }
                     }
                     Column(Modifier.weight(1.6f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -333,7 +333,7 @@ private fun CharKey(ch: String, h: Dp, modifier: Modifier, onPress: () -> Unit) 
 
 /** Backspace and Space: a wide key with the pad button that does the same. */
 @Composable
-private fun WideKey(label: String, button: String, buttonColor: Color, h: Dp, modifier: Modifier, onPress: () -> Unit) {
+private fun WideKey(label: String, button: String, h: Dp, modifier: Modifier, onPress: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val (bg, fg) = keyLook(focused)
@@ -346,7 +346,7 @@ private fun WideKey(label: String, button: String, buttonColor: Color, h: Dp, mo
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        PadButton(button, buttonColor, h * 0.5f)
+        ButtonGlyph(button, h * 0.5f)
         Text(label, style = x360Style(h * 0.36f), color = fg, maxLines = 1)
     }
 }
@@ -432,21 +432,5 @@ private fun PlayDisc(d: Dp, disc: Color, mark: Color) {
         drawPath(Path().apply {
             moveTo(s * 0.40f, s * 0.27f); lineTo(s * 0.73f, s * 0.5f); lineTo(s * 0.40f, s * 0.73f); close()
         }, mark)
-    }
-}
-
-/** A pad button's mark: a coloured circle for a face button, a small dark plate for the others. */
-@Composable
-private fun PadButton(name: String, color: Color, size: Dp, ink: Boolean = false) {
-    val round = name.length == 1 && name != "▶"
-    val text = if (ink) X360Colors.ink else Color.White
-    Box(
-        Modifier.height(size).then(if (round) Modifier.width(size) else Modifier)
-            .clip(if (round) CircleShape else RoundedCornerShape(size * 0.3f))
-            .background(color)
-            .padding(horizontal = if (round) 0.dp else size * 0.25f),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(name, style = x360Style(size * 0.5f, FontWeight.Bold), color = if (round) Color.White else text, maxLines = 1)
     }
 }

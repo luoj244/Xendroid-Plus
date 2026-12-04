@@ -3,6 +3,7 @@ package xendroid.compose.ui.x360
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.media.AudioManager
 import android.os.SystemClock
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
@@ -271,6 +272,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     val held = remember { HashSet<Int>() }
 
     ConsoleImmersive()
+    ConsoleVolumeButtons()
     // B goes back to home (from another channel, or from the channel names); on home the app's
     // own "press again to leave" stays.
     BackHandler(enabled = view == null && !editing && !booting && !guideOpen && (headerFocused || channel != X360Channel.HOME.ordinal)) {
@@ -646,6 +648,18 @@ private fun X360Channels(
         )
     }
     LaunchedEffect(paused) { if (!paused) runCatching { focus.requestFocus() } }
+}
+
+/** The volume buttons change the media volume while the dashboard is up, where its sounds play. */
+@Composable
+private fun ConsoleVolumeButtons() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val activity = view.context.findActivity()
+        val before = activity?.volumeControlStream ?: AudioManager.USE_DEFAULT_STREAM_TYPE
+        activity?.volumeControlStream = AudioManager.STREAM_MUSIC
+        onDispose { activity?.volumeControlStream = before }
+    }
 }
 
 /**
