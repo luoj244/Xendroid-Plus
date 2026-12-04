@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -75,6 +76,23 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/**
+ * Called when focus steps onto an element of one of the screens that the Xbox 360 Experience's tiles open,
+ * for the move sound of settings. Null (silent) everywhere else.
+ */
+val LocalFocusMove = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/** The settings move sound each time this element takes focus (the screens' own sounds are in [LocalFocusMove]). */
+fun Modifier.focusMoveSound(): Modifier = composed {
+    val move = LocalFocusMove.current
+    var had by remember { mutableStateOf(false) }
+    onFocusChanged {
+        val now = it.isFocused || it.hasFocus
+        if (now && !had) move?.invoke()
+        had = now
+    }
+}
+
 /** A 2 dp ring in the accent while the element has key/controller focus (never on touch). */
 fun Modifier.focusRing(shape: Shape, color: Color? = null, width: Dp = 2.dp): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
@@ -82,6 +100,7 @@ fun Modifier.focusRing(shape: Shape, color: Color? = null, width: Dp = 2.dp): Mo
     val w = if (Xd.controller) width + 1.dp else width
     this
         .onFocusChanged { focused = it.isFocused || it.hasFocus }
+        .focusMoveSound()
         .then(if (focused) Modifier.border(w, ring, shape) else Modifier)
 }
 

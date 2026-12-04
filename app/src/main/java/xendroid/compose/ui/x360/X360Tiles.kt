@@ -110,8 +110,8 @@ internal fun X360Background(modifier: Modifier = Modifier) {
 // ---------------------------------------------------------------- selection
 
 /**
- * What every selectable thing on the dashboard does when the selection reaches it: it grows (1.08×)
- * and lifts on a shadow, a white frame closes around it, a quick flash and a sheen in the upper
+ * What every selectable thing on the dashboard does when the selection reaches it: it grows (1.08×,
+ * less on a tile too big to grow that much without climbing over its neighbours) and lifts on a shadow, a white frame closes around it, a quick flash and a sheen in the upper
  * corner catch the light. A press sinks it a little. Taps and long presses come through here too.
  */
 @Composable
@@ -147,12 +147,17 @@ internal fun X360FocusBox(
     val long by rememberUpdatedState(onLongPress)
     val longPress: ((Offset) -> Unit)? = onLongPress?.let { { _: Offset -> long?.invoke() } }
     val shadow = with(LocalDensity.current) { m.px(22f).toPx() }
+    // How far a tile may grow past its own edge: just under the gap between tiles.
+    val room = with(LocalDensity.current) { (m.gap * 0.95f).toPx() }
     Box(
         modifier
             .zIndex(if (focused) 2f else 0f)
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                // Growing (not the press sinking) is held to the room round the tile.
+                val grown = scale - 1f
+                val s = if (grown > 0f) 1f + grown * (x360FocusGrow(size.width, size.height, room) / (X360_FOCUS_SCALE - 1f)) else scale
+                scaleX = s
+                scaleY = s
                 transformOrigin = if (pivotTop) TransformOrigin(0.5f, 0f) else TransformOrigin.Center
                 shadowElevation = shadow * lift
             }
@@ -192,6 +197,17 @@ internal fun X360FocusBox(
         )
         if (lift > 0.01f) Box(Modifier.matchParentSize().border(m.frame, X360Colors.frame.copy(alpha = lift)))
     }
+}
+
+/**
+ * How much a selected tile grows, as a fraction of its size: the usual 8%, or less where that would push its edge more than
+ * [room] past where it was (the player's stage on the social page is four columns wide, and 8% of that
+ * climbed over the green tiles beside it). Sizes and [room] in the same unit.
+ */
+internal fun x360FocusGrow(width: Float, height: Float, room: Float): Float {
+    val usual = X360_FOCUS_SCALE - 1f
+    val longest = maxOf(width, height)
+    return if (longest <= 0f) usual else minOf(usual, 2f * room / longest)
 }
 
 // ---------------------------------------------------------------- tiles

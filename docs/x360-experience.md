@@ -24,7 +24,7 @@ the game sheet, profiles, content, controls, drivers, dialogs and the in-game me
   reference canvas and scaled, so a 16:9 picture keeps the console's proportions; wider phones get
   a centred picture, portrait lays the same grid on its side.
 - **Tiles**: flat green with a white glyph and a lowercase label, or a game's art with its title.
-  The selected tile grows to 1.08×, lifts on a shadow, gets a white frame, a quick flash and a
+  The selected tile grows to 1.08× (less on a tile so big that would climb over its neighbours, like the player on the social page), lifts on a shadow, gets a white frame, a quick flash and a
   sheen in its corner.
 - **A dark theme**: a charcoal gradient falling to near black, a faint light from the upper left,
   the player's name, line and picture in the top right corner of every channel.
@@ -43,24 +43,33 @@ the game sheet, profiles, content, controls, drivers, dialogs and the in-game me
 - **Startup**: when the experience opens (each app start, and when it is turned on), streaks of
   green light cross a dark screen, meet in a line and the app's mark rises out of the glow before
   the tiles fly in. Any button or a tap skips it.
+- **Sign-in notice**: right after the startup (once per app start, and when the experience is turned
+  on) a closed ring holding the app's mark slides up from the bottom edge while a green sweep goes round
+  it, then a charcoal pill opens out from it and the player's name reads "signed in". After a few
+  seconds the name goes, the pill closes round the ring again and the ring slides down. It has the
+  sign-in sound. Drawn in code in the console notice's greys (a flat pill with a faint pale glow, a dark
+  ring in four grey quarters with the sweep settling on the player's own, and a silver ball), placed
+  at the bottom centre as the console's was, with none of its art.
 - **Sounds** (on by default; Settings → Interface → Xbox 360 Experience sounds, or the sounds tile on the settings channel), one
   for each kind of moment, each with a short room reverb, following the media volume:
 
   | Moment | Sound |
   | --- | --- |
-  | The selection moves | A plucked tick |
-  | Up onto the channel names | Two tiny high glints |
+  | The selection moves | A recording |
+| Moving about the screens a tile opens (settings, profiles, controls, drivers…) and up and down the Guide | A recording, its first beat |
+  | Up onto the channel names | The move recording |
   | Nothing further that way | A soft, dull knock |
-  | Changing channel | An airy swoosh, rising going right and falling going left |
-  | Opening a tile (settings, apps…) | A rising pair of bell notes |
-  | Going back | A falling pair |
-  | Into "my games & apps", pins, recent, a game's sheet, the search keyboard | Air rushing in, then a bell |
-  | Closing a panel or the keyboard, leaving the experience | Air falling away, a lower bell |
-  | Pinning / unpinning | A rising sparkle / two falling notes |
-  | Starting a game | Air and a tone climbing into a ringing chord |
+  | Changing channel | A recording, one going right and one going left |
+  | Selecting a green tile (settings, apps, my games…) | A recording |
+  | Going back | A recording |
+  | A game's sheet, the search keyboard | The select recording |
+  | Closing a panel or the keyboard, leaving the experience from the guide | The select recording |
+  | Pinning / unpinning | The select / back recordings |
+  | Starting a game | A recording |
   | Typing a search | A very short soft key |
-  | The sounds switch | A click and two short notes |
-  | New games found | Three bell notes climbing |
+  | The sounds switch in the guide | A click and two short notes |
+  | New games found | The achievement recording |
+  | The sign-in notice | The login recording |
   | Startup | A chord that swells and brightens, with a bell at the flash |
 
 ## Adapted to the app
@@ -103,17 +112,19 @@ Settings → Interface has two options for making the experience your own; neith
 | File name | Moment |
 | --- | --- |
 | `move` | Moving between tiles |
+| `move_settings` | Moving about the screens a tile opens (settings, profiles, controls, drivers…), and up and down the Guide |
 | `header` | Reaching the channel names |
 | `edge` | Nothing further that way |
 | `channel_next`, `channel_prev` | Changing channel right / left |
-| `select` | Opening a tile |
+| `select` | Selecting a green tile |
 | `back` | Going back to home |
 | `open`, `close` | Opening / closing a panel or the keyboard |
 | `pin`, `unpin` | Pinning / unpinning |
 | `launch` | Starting a game |
 | `key` | Typing a search |
-| `toggle` | The sounds tile |
+| `toggle` | The guide's sounds switch |
 | `notify` | New games found |
+| `login` | The sign-in notice after the startup |
 | `startup` | The startup: over the built-in animation, or in place of your video's own sound. It plays on a player of its own, so it can run longer than the animation (it carries on over the dashboard; skipping the startup fades it) |
 
 The files are copied into the app (`files/x360-custom`), so the originals can be moved or deleted.
@@ -124,15 +135,11 @@ These follow [DashX360](https://youtube.com/@zivvoz) by ZivvoZ, a fan-made Xbox 
 Windows; they are written anew for Android, with none of DashX360's code or artwork.
 
 - **The Guide**: Back + Start together (or the Xbox / Home button where the pad sends it, or a tap
-  on the player in the top right) opens the blade over the dimmed dashboard, laid out after the
-  console's: "Xbox Guide", the player's tile and the clock across the top; the player's tab in the
-  middle as a light column of lines (the chosen one in green, the player's name up its side) with
-  the neighbouring tabs as dark strips either side, their names turned on end; the buttons along
-  the foot. It opens on the player's tab. **games & apps** lists your last five games (A plays),
-  then my games & apps, my pins and home; the player's tab (**profile**) has who plays, phone as
-  controller, controller test, controls and touch controls; **settings** has system, preferences,
-  sounds on/off, standard interface and turn off. Left / right or LB / RB change tab (or tap a
-  strip), up / down move, A chooses, B (or the chord again) closes.
+  on the player in the top right, or on **Select + Start** in the legend along the foot of the dashboard) opens a panel over the dimmed dashboard: the player at its head,
+  and three tabs. **games & apps** lists your last five games (A plays), then my games & apps, my
+  pins and home; **profile** has who plays, phone as controller, controller test, controls and
+  touch controls; **settings** has system, preferences, sounds on/off, standard interface and turn
+  off. Left / right or LB / RB change tab, up / down move, A chooses, B (or the chord again) closes.
 - **Game art**: X, or a long press, on a game opens its menu: play, details, pin and **game art**.
   Game art has the places to look along the top (LB / RB): **SteamGridDB**, **XboxUnity** (the
   cover library Aurora uses) and **your files**. Under them are the
@@ -190,8 +197,6 @@ The rest of the app follows the experience through its design system (`XdSkin` i
   key reads as fully pulled.
 - **Dialogs** as a light band across the whole screen, dark words on it, the same wherever they
   open from (the dashboard or a settings panel), and the button legend in lowercase.
-  Success, warning and error words (and the compatibility colours) are deeper shades on the light
-  panels and dialogs, pale ones only on the grey right side, so they read on either.
 
 The experience is turned off from the dashboard (settings channel → standard interface) or, with a
 controller, from the Start menu.
@@ -211,8 +216,15 @@ The dashboard hides the system bars while it is on screen, as a console has none
 
 ## Not included
 
-No Microsoft logos, artwork, avatars, boot animation, sounds or fonts. The sounds are synthesized
-in code (`X360Synth`, rendered once into the app's cache), the startup sequence is drawn in code
+No Microsoft logos, artwork, avatars, boot animation or fonts. The sounds are synthesized
+in code (`X360Synth`, rendered once into the app's cache), except those that are recordings kept
+in `res/raw` as the project owner chose: moving (which the channel names share), moving in settings,
+select (which opening, closing and pinning share), back (which unpinning shares), launch, changing
+channel left and right, signing in and news (`x360_move`, `x360_move_settings`,
+`x360_select`, `x360_back`, `x360_launch`, `x360_page_left`, `x360_page_right`, `x360_login`, `x360_notify`). A recording is
+trimmed of silence and levelled when it is loaded, to the loudness of the sound it stands in for, so
+any 16-bit WAV dropped in under that name plays on time at the right volume. A sound pack or **Edit sounds** replaces any of them like any
+other. The startup sequence is drawn in code
 around the app's own mark, the type is Open Sans (SIL OFL, from the
 designer of Segoe; `assets/font-licenses/OpenSans-OFL.txt`), the glyphs are the app's own icons, and
 the social channel's figure is a plain mannequin holding the player's place.

@@ -58,10 +58,12 @@
     <string name="x360_standard">standard interface</string>
     <string name="x360_standard_sub">leave the xbox 360 experience</string>
     <string name="x360_player">player</string>
+    <string name="x360_signed_in">%1$s signed in</string>
     <string name="x360_played">%1$s played</string>
     <string name="x360_profile_line">%1$s · %2$s</string>
     <string name="x360_play">play</string>
     <string name="x360_details">details</string>
+    <string name="x360_legend_guide">guide</string>
     <string name="x360_select">select</string>
     <string name="x360_pin">pin</string>
     <string name="x360_unpin">unpin</string>
@@ -107,6 +109,8 @@
     <string name="x360_snd_startup_sub">the built-in startup animation</string>
     <string name="x360_snd_move">Move</string>
     <string name="x360_snd_move_sub">moving between tiles</string>
+    <string name="x360_snd_move_settings">Move in settings</string>
+    <string name="x360_snd_move_settings_sub">moving about the settings screens</string>
     <string name="x360_snd_header">Channel names</string>
     <string name="x360_snd_header_sub">reaching the channel names</string>
     <string name="x360_snd_edge">Edge</string>
@@ -135,6 +139,8 @@
     <string name="x360_snd_toggle_sub">the sounds tile</string>
     <string name="x360_snd_notify">Notification</string>
     <string name="x360_snd_notify_sub">new games found</string>
+    <string name="x360_snd_login">Sign in</string>
+    <string name="x360_snd_login_sub">the sign-in notice after the startup</string>
     <string name="x360_guide_games">games &amp; apps</string>
     <string name="x360_guide_title">Xbox Guide</string>
     <string name="x360_guide_tabs">tabs</string>

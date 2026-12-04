@@ -200,6 +200,14 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     val sound = rememberX360SoundPlayer(soundsOn)
     // The startup sequence when the experience opens (once per app start, and when turned on).
     var booting by remember { mutableStateOf(X360ExperienceStore.startupPending) }
+    // Then the sign-in notice, once per app start: the player's name rising from the bottom edge.
+    var signedIn by remember { mutableStateOf(false) }
+    LaunchedEffect(booting, gamertag) {
+        if (!booting && gamertag != null && X360ExperienceStore.signInPending) {
+            X360ExperienceStore.signInPending = false
+            signedIn = true
+        }
+    }
     // The tiles fly in from the right, column after column, whenever the dashboard comes back.
     val entry = remember { Animatable(0f) }
     LaunchedEffect(booting) { if (!booting) entry.animateTo(1f, tween(X360_ENTRY_MS, easing = LinearEasing)) }
@@ -410,6 +418,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                 X360ExperienceStore.startupPending = false
                 booting = false
             })
+            if (signedIn) X360SignIn(profileName, onDone = { signedIn = false })
         }
     }
     GameActionDialogs(actions)
@@ -632,8 +641,8 @@ private fun X360Channels(
             m, profileName, profileLine, onClick = onProfile,
             modifier = Modifier.align(Alignment.TopEnd).padding(end = m.canvasX + m.margin, top = m.canvasY + m.profileTop),
         )
-        // The pad's buttons along the foot, under the grid: A select, B back, X details. Each
-        // works as a tap too (B as the system's back, so home keeps "press again to leave").
+        // The pad's buttons along the foot, under the grid: A select, B back, X details, and Select + Start
+        // for the Guide. Each works as a tap too (B as the system's back, so home keeps "press again to leave").
         val swap = LocalSwapConfirm.current
         val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
         val onSelect: () -> Unit = { select() }
@@ -645,6 +654,7 @@ private fun X360Channels(
                 Triple(if (swap) "B" else "A", stringResource(R.string.x360_select), onSelect),
                 Triple(if (swap) "A" else "B", stringResource(R.string.x360_back), onBack),
                 Triple("X", stringResource(R.string.x360_details), onDetails),
+                Triple("Select + Start", stringResource(R.string.x360_legend_guide), onProfile),
             ),
             modifier = Modifier.zIndex(2f).offset(m.canvasX + m.margin, m.canvasY + m.canvasH - m.px(56f)),
         )

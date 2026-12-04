@@ -67,6 +67,7 @@ import xendroid.compose.ui.x360.X360StartupAudio
 private fun soundLabel(sound: X360Sound): Pair<Int, Int> = when (sound) {
     X360Sound.STARTUP -> R.string.x360_snd_startup to R.string.x360_snd_startup_sub
     X360Sound.MOVE -> R.string.x360_snd_move to R.string.x360_snd_move_sub
+    X360Sound.MOVE_SETTINGS -> R.string.x360_snd_move_settings to R.string.x360_snd_move_settings_sub
     X360Sound.HEADER -> R.string.x360_snd_header to R.string.x360_snd_header_sub
     X360Sound.EDGE -> R.string.x360_snd_edge to R.string.x360_snd_edge_sub
     X360Sound.CHANNEL_PREV -> R.string.x360_snd_page_left to R.string.x360_snd_page_left_sub
@@ -81,13 +82,15 @@ private fun soundLabel(sound: X360Sound): Pair<Int, Int> = when (sound) {
     X360Sound.KEY -> R.string.x360_snd_key to R.string.x360_snd_key_sub
     X360Sound.TOGGLE -> R.string.x360_snd_toggle to R.string.x360_snd_toggle_sub
     X360Sound.NOTIFY -> R.string.x360_snd_notify to R.string.x360_snd_notify_sub
+    X360Sound.LOGIN -> R.string.x360_snd_login to R.string.x360_snd_login_sub
 }
 
 /** The order the list shows them in: the startup first, then the way a visit to the dashboard goes. */
 private val listOrder = listOf(
-    X360Sound.STARTUP, X360Sound.MOVE, X360Sound.HEADER, X360Sound.EDGE, X360Sound.CHANNEL_PREV,
+    X360Sound.STARTUP, X360Sound.MOVE, X360Sound.MOVE_SETTINGS, X360Sound.HEADER, X360Sound.EDGE, X360Sound.CHANNEL_PREV,
     X360Sound.CHANNEL_NEXT, X360Sound.SELECT, X360Sound.BACK, X360Sound.OPEN, X360Sound.CLOSE,
     X360Sound.PIN, X360Sound.UNPIN, X360Sound.LAUNCH, X360Sound.KEY, X360Sound.TOGGLE, X360Sound.NOTIFY,
+    X360Sound.LOGIN,
 )
 
 /** One action of the grey side: an icon, what it does and a line under it, in a lighter grey box. */

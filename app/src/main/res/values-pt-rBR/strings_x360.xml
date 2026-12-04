@@ -58,10 +58,12 @@
     <string name="x360_standard">interface padrão</string>
     <string name="x360_standard_sub">sair da experiência xbox 360</string>
     <string name="x360_player">jogador</string>
+    <string name="x360_signed_in">%1$s conectado</string>
     <string name="x360_played">%1$s jogados</string>
     <string name="x360_profile_line">%1$s · %2$s</string>
     <string name="x360_play">jogar</string>
     <string name="x360_details">detalhes</string>
+    <string name="x360_legend_guide">guia</string>
     <string name="x360_select">selecionar</string>
     <string name="x360_pin">fixar</string>
     <string name="x360_unpin">desafixar</string>
@@ -107,6 +109,8 @@
     <string name="x360_snd_startup_sub">a animação de abertura embutida</string>
     <string name="x360_snd_move">Mover</string>
     <string name="x360_snd_move_sub">andar entre os blocos</string>
+    <string name="x360_snd_move_settings">Mover nas configurações</string>
+    <string name="x360_snd_move_settings_sub">andar pelas telas de configurações</string>
     <string name="x360_snd_header">Nomes dos canais</string>
     <string name="x360_snd_header_sub">chegar aos nomes dos canais</string>
     <string name="x360_snd_edge">Borda</string>
@@ -135,6 +139,8 @@
     <string name="x360_snd_toggle_sub">o bloco de sons</string>
     <string name="x360_snd_notify">Notificação</string>
     <string name="x360_snd_notify_sub">novos jogos encontrados</string>
+    <string name="x360_snd_login">Entrar</string>
+    <string name="x360_snd_login_sub">o aviso de entrada depois da abertura</string>
     <string name="x360_guide_games">jogos e apps</string>
     <string name="x360_guide_title">Guia Xbox</string>
     <string name="x360_guide_tabs">abas</string>

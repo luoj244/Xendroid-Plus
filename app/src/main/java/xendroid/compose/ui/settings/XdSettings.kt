@@ -91,6 +91,7 @@ import xendroid.compose.ui.design.XdStepper
 import xendroid.compose.ui.design.XdSwitch
 import xendroid.compose.ui.design.XdText
 import xendroid.compose.ui.design.XdTextInput
+import xendroid.compose.ui.design.focusMoveSound
 import xendroid.compose.ui.design.focusRing
 import xendroid.compose.ui.design.xdRound
 
@@ -601,6 +602,7 @@ fun XdControllerSettingRow(s: Setting, editing: SettingsEditing, modifier: Modif
     Row(
         modifier.fillMaxWidth().heightIn(min = if (XdSkin.x360) 40.dp else 54.dp)
             .onFocusChanged { focused = it.isFocused }
+            .focusMoveSound()
             .clip(shape)
             .background(when {
                 focused -> c.acc.copy(alpha = 0.22f).compositeOver(Color.Black.copy(alpha = 0.2f))
@@ -707,7 +709,7 @@ fun XdResolutionRow(editing: SettingsEditing, compact: Boolean, modifier: Modifi
         val shape = xdRound(13.dp)
         var focused by remember { mutableStateOf(false) }
         Row(
-            modifier.fillMaxWidth().heightIn(min = if (XdSkin.x360) 40.dp else 54.dp).onFocusChanged { focused = it.isFocused }.clip(shape)
+            modifier.fillMaxWidth().heightIn(min = if (XdSkin.x360) 40.dp else 54.dp).onFocusChanged { focused = it.isFocused }.focusMoveSound().clip(shape)
                 .background(if (focused) c.acc.copy(alpha = 0.22f) else c.s1)
                 .then(if (focused) Modifier.border(2.dp, c.acc, shape) else Modifier)
                 .onPreviewKeyEvent { e ->

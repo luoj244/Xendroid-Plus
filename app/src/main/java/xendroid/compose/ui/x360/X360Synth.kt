@@ -12,22 +12,23 @@ import kotlin.math.sin
 import kotlin.math.tanh
 
 /**
- * The dashboard's sounds, one for each kind of moment: moving, reaching the channel names, bumping
+ * The dashboard's sounds, one for each kind of moment: moving (on the settings channel too, which has its own), reaching the channel names, bumping
  * an edge, changing channel (up going right, down going left), opening and going back, drilling
  * into a panel and closing it, pinning and unpinning, starting a game, typing a search, flipping a
- * switch, news arriving, and the startup.
+ * switch, news arriving, signing in, and the startup.
  */
 enum class X360Sound {
-    MOVE, HEADER, EDGE, CHANNEL_NEXT, CHANNEL_PREV, SELECT, BACK, OPEN, CLOSE,
-    PIN, UNPIN, LAUNCH, KEY, TOGGLE, NOTIFY, STARTUP,
+    MOVE, MOVE_SETTINGS, HEADER, EDGE, CHANNEL_NEXT, CHANNEL_PREV, SELECT, BACK, OPEN, CLOSE,
+    PIN, UNPIN, LAUNCH, KEY, TOGGLE, NOTIFY, LOGIN, STARTUP,
 }
 
 /**
- * The dashboard's sounds, made here rather than recorded. Each layers a crisp attack over a warm
+ * The dashboard's sounds, made here rather than recorded (all but five, which are recordings in
+ * res/raw: see X360SoundPlayer). Each layers a crisp attack over a warm
  * body and sits in a small room (a Freeverb-style reverb), which is what makes a UI sound feel
  * solid: a plucked tick for the selection, an airy swoosh that rises or falls with the channel's
  * direction, bell-like pairs of notes to open and go back, and a chord that swells under the
- * startup. All original, rendered in code as 16-bit mono PCM; nothing is taken from a console.
+ * startup. Rendered in code as 16-bit mono PCM.
  * Pure, so it is tested without a device.
  */
 object X360Synth {
@@ -36,7 +37,7 @@ object X360Synth {
 
     /** The samples of [sound], between -1 and 1. */
     fun render(sound: X360Sound): FloatArray = when (sound) {
-        X360Sound.MOVE -> move()
+        X360Sound.MOVE, X360Sound.MOVE_SETTINGS -> move()
         X360Sound.CHANNEL_NEXT -> channel(up = true)
         X360Sound.CHANNEL_PREV -> channel(up = false)
         X360Sound.SELECT -> select()
@@ -51,7 +52,7 @@ object X360Synth {
         X360Sound.LAUNCH -> launch()
         X360Sound.KEY -> key()
         X360Sound.TOGGLE -> toggle()
-        X360Sound.NOTIFY -> notify()
+        X360Sound.NOTIFY, X360Sound.LOGIN -> notify()
     }
 
     // ------------------------------------------------------------ the sounds

@@ -1166,6 +1166,7 @@ private fun CMenuItem(s: XdSection, selected: Boolean, onSelect: (String) -> Uni
                 focused = it.isFocused
                 if (it.isFocused && s.goTo == null && !selected) onSelect(s.id)
             }
+            .focusMoveSound()
             .scale(if (focused) 1.02f else 1f)
             .heightIn(min = if (portrait) 38.dp else 42.dp)
             .clip(shape)
@@ -1272,7 +1273,7 @@ private fun GuideItem(icon: ImageVector, text: String, modifier: Modifier = Modi
     var focused by remember { mutableStateOf(false) }
     val shape = xdRound(12.dp)
     Row(
-        modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.scale(if (focused) 1.02f else 1f).heightIn(min = 42.dp).clip(shape)
+        modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.focusMoveSound().scale(if (focused) 1.02f else 1f).heightIn(min = 42.dp).clip(shape)
             .background(if (focused) c.acc else Color.Transparent).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

@@ -175,8 +175,8 @@ internal fun X360Guide(
                     else if (e.type == KeyEventType.KeyDown && repeat.press(dir, SystemClock.uptimeMillis())) when (dir) {
                         1 -> toTab(tab - 1)
                         2 -> toTab(tab + 1)
-                        3 -> if (item > 0) { sound(X360Sound.MOVE); item-- } else sound(X360Sound.EDGE)
-                        4 -> if (item < items.lastIndex) { sound(X360Sound.MOVE); item++ } else sound(X360Sound.EDGE)
+                        3 -> if (item > 0) { sound(X360Sound.MOVE_SETTINGS); item-- } else sound(X360Sound.EDGE)
+                        4 -> if (item < items.lastIndex) { sound(X360Sound.MOVE_SETTINGS); item++ } else sound(X360Sound.EDGE)
                     }
                     return@onPreviewKeyEvent true
                 }

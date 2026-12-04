@@ -5,8 +5,10 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.SoundPool
 import android.media.audiofx.LoudnessEnhancer
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -17,6 +19,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import xendroid.compose.R
+import xendroid.compose.ui.design.LocalFocusMove
 
 /**
  * Plays [X360Synth]'s sounds with little delay: each is rendered once into the app's cache as a
@@ -52,11 +60,12 @@ internal class X360SoundPlayer(private val context: Context) {
         }
     }
 
-    /** Renders what is missing from the cache and loads everything; off the main thread. */
-    suspend fun load() = withContext(Dispatchers.IO) {
+    /** Renders what is missing from the cache and loads everything (or just [only]); off the main thread. */
+    suspend fun load(only: Set<X360Sound>? = null) = withContext(Dispatchers.IO) {
         for (sound in X360Sound.entries) {
             // The startup has a player of its own ([X360StartupAudio]).
             if (sound == X360Sound.STARTUP) continue
+            if (only != null && sound !in only) continue
             runCatching {
                 val file = builtInFile(context, sound)
                 synchronized(builtIn) { builtIn[sound] = file }
@@ -80,25 +89,63 @@ internal class X360SoundPlayer(private val context: Context) {
     fun release() = pool.release()
 
     private fun volume(sound: X360Sound): Float = when (sound) {
-        X360Sound.MOVE, X360Sound.HEADER, X360Sound.KEY -> 0.8f
+        X360Sound.MOVE, X360Sound.HEADER -> 1f
+        X360Sound.MOVE_SETTINGS -> 0.9f
+        X360Sound.KEY -> 0.8f
         X360Sound.EDGE -> 0.7f
         X360Sound.CHANNEL_NEXT, X360Sound.CHANNEL_PREV -> 0.6f
-        X360Sound.SELECT, X360Sound.BACK, X360Sound.OPEN, X360Sound.CLOSE, X360Sound.TOGGLE -> 0.8f
-        X360Sound.PIN, X360Sound.UNPIN, X360Sound.NOTIFY -> 0.75f
+        X360Sound.SELECT, X360Sound.BACK, X360Sound.OPEN, X360Sound.CLOSE, X360Sound.TOGGLE, X360Sound.PIN, X360Sound.UNPIN -> 0.8f
+        X360Sound.NOTIFY, X360Sound.LOGIN -> 0.9f
         X360Sound.LAUNCH, X360Sound.STARTUP -> 1f
     }
 
     companion object {
-        /** Bump when [X360Synth] changes a sound, so the cached WAVs are rendered again. */
-        private const val VERSION = "v3"
+        /** Bump when [X360Synth] or a recording changes a sound, so the cached WAVs are made again. */
+        private const val VERSION = "v11"
 
-        /** The built-in [sound] as a WAV in the cache, rendered the first time. Blocking. */
+        /**
+         * The sounds that are recordings (res/raw): moving (also onto the channel names), moving in settings, select
+         * (also opening, closing and pinning), back (also unpinning), launch, changing channel left and right, signing in,
+         * and news (the achievement). The others are rendered by [X360Synth].
+         */
+        private fun recordingOf(sound: X360Sound): Int? = when (sound) {
+            X360Sound.MOVE, X360Sound.HEADER -> R.raw.x360_move
+            X360Sound.MOVE_SETTINGS -> R.raw.x360_move_settings
+            X360Sound.SELECT, X360Sound.OPEN, X360Sound.CLOSE, X360Sound.PIN -> R.raw.x360_select
+            X360Sound.BACK, X360Sound.UNPIN -> R.raw.x360_back
+            X360Sound.LAUNCH -> R.raw.x360_launch
+            X360Sound.NOTIFY -> R.raw.x360_notify
+            X360Sound.LOGIN -> R.raw.x360_login
+            X360Sound.CHANNEL_PREV -> R.raw.x360_page_left
+            X360Sound.CHANNEL_NEXT -> R.raw.x360_page_right
+            else -> null
+        }
+
+        /** How loud a recording is made, its loudest sample as a share of full scale: the same as the rendered sound it stands in for. */
+        private fun recordingPeak(sound: X360Sound): Float = when (sound) {
+            X360Sound.MOVE, X360Sound.HEADER -> 0.90f
+            X360Sound.MOVE_SETTINGS -> 0.50f
+            X360Sound.SELECT, X360Sound.OPEN, X360Sound.CLOSE, X360Sound.PIN -> 0.40f
+            X360Sound.BACK, X360Sound.UNPIN -> 0.32f
+            X360Sound.LAUNCH -> 0.50f
+            X360Sound.NOTIFY -> 0.50f
+            X360Sound.LOGIN -> 0.45f
+            X360Sound.CHANNEL_NEXT -> 0.42f
+            else -> 0.36f
+        }
+
+        /** A recording of two or more beats of which only the first is kept: moving about the settings screens. */
+        private fun recordingFirstBeat(sound: X360Sound): Boolean = sound == X360Sound.MOVE_SETTINGS
+
+        /** The built-in [sound] as a WAV in the cache, made the first time. Blocking. */
         fun builtInFile(context: Context, sound: X360Sound): File {
             val dir = File(context.cacheDir, "x360-sounds").apply { mkdirs() }
             val file = File(dir, "${sound.name.lowercase()}-$VERSION.wav")
             if (!file.isFile) {
                 val tmp = File(dir, file.name + ".tmp")
-                tmp.writeBytes(X360Synth.wav(X360Synth.render(sound)))
+                val recording = recordingOf(sound)
+                if (recording != null) tmp.writeBytes(X360Wav.levelled(context.resources.openRawResource(recording).use { it.readBytes() }, recordingPeak(sound), firstBeatOnly = recordingFirstBeat(sound)))
+                else tmp.writeBytes(X360Synth.wav(X360Synth.render(sound)))
                 tmp.renameTo(file)
             }
             return file
@@ -196,4 +243,125 @@ internal fun rememberX360SoundPlayer(enabled: Boolean): (X360Sound) -> Boolean {
     LaunchedEffect(player) { player.load() }
     val on = rememberUpdatedState(enabled)
     return remember(player) { { sound: X360Sound -> on.value && player.play(sound) } }
+}
+
+/** A screen taking focus as it opens is not a move: this long after it opens, none sounds. */
+private const val OPEN_QUIET_MS = 600L
+
+/** Two moves closer than this are one (a row and the box around it both take focus). */
+private const val STEP_MS = 70L
+
+/**
+ * Gives the screens that the dashboard's tiles open (settings, profiles, controls, drivers, about…) the
+ * move sound of settings, as focus steps from one element to the next in them. [active] is false in
+ * the dashboard (which has its own sounds), with the experience off and with sounds off; [screen]
+ * changes with each screen, and what takes focus as one opens stays quiet.
+ */
+@Composable
+internal fun ProvideSettingsMove(screen: String?, active: Boolean, content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val live = active && rememberX360Sounds()
+    val player = remember(live, X360Custom.revision) { if (live) X360SoundPlayer(context.applicationContext) else null }
+    DisposableEffect(player) { onDispose { player?.release() } }
+    LaunchedEffect(player) { player?.load(setOf(X360Sound.MOVE_SETTINGS)) }
+    val openedAt = rememberUpdatedState(remember(screen) { SystemClock.uptimeMillis() })
+    val move: (() -> Unit)? = remember(player) {
+        var last = 0L
+        player?.let { p ->
+            {
+                val now = SystemClock.uptimeMillis()
+                if (now - openedAt.value > OPEN_QUIET_MS && now - last > STEP_MS) {
+                    last = now
+                    p.play(X360Sound.MOVE_SETTINGS)
+                }
+            }
+        }
+    }
+    CompositionLocalProvider(LocalFocusMove provides move) { content() }
+}
+
+/** A recording as the dashboard plays it: 16-bit PCM, silence trimmed off, its loudest sample brought to a level, written as a plain WAV. */
+internal object X360Wav {
+    /** What counts as sound when trimming: a share of the loudest sample (about -36 dB). */
+    private const val FLOOR = 0.015f
+    private const val LEAD_MS = 3
+    private const val TAIL_MS = 20
+    private const val FADE_MS = 10
+    /** Silence this long ends a beat. */
+    private const val GAP_MS = 40
+
+    /**
+     * [wav] (16-bit PCM, any extra chunks) with its loudest sample scaled to [peak] (0 to 1) and
+     * nothing else kept but the audio: recordings are quiet beside the rendered sounds (a SoundPool
+     * plays no louder than 1), and this makes them the same whichever file is put in. With [trim],
+     * the silence before the first sound and after the last goes too (a recording that waits half a
+     * second before its click would make every move late), the end fading out over a few
+     * milliseconds. With [firstBeatOnly] it stops at the first silence of [GAP_MS] after the sound
+     * begins: one beat of a recording of several. Returned as it is when it holds no audio chunk.
+     */
+    fun levelled(wav: ByteArray, peak: Float, trim: Boolean = true, firstBeatOnly: Boolean = false): ByteArray {
+        val src = ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN)
+        var channels = 1
+        var rate = 44100
+        var dataAt = -1
+        var dataLen = 0
+        var at = 12
+        while (at + 8 <= wav.size) {
+            val id = String(wav, at, 4, Charsets.US_ASCII)
+            val len = src.getInt(at + 4)
+            if (id == "fmt " && at + 20 <= wav.size) {
+                channels = src.getShort(at + 10).toInt().coerceAtLeast(1)
+                rate = src.getInt(at + 12)
+            }
+            if (id == "data") {
+                dataAt = at + 8
+                dataLen = if (len < 0) wav.size - dataAt else minOf(len, wav.size - dataAt)
+                break
+            }
+            if (len < 0 || len > wav.size) break
+            at += 8 + len + (len and 1)
+        }
+        if (dataAt < 0) return wav
+        val frames = dataLen / 2 / channels
+        var loudest = 1
+        for (i in 0 until frames * channels) loudest = maxOf(loudest, abs(src.getShort(dataAt + 2 * i).toInt()))
+        var from = 0
+        var to = frames
+        if (trim) {
+            val floor = (loudest * FLOOR).toInt()
+            val gap = rate * GAP_MS / 1000
+            var first = -1
+            var last = -1
+            for (f in 0 until frames) {
+                var heard = false
+                for (c in 0 until channels) if (abs(src.getShort(dataAt + 2 * (f * channels + c)).toInt()) > floor) heard = true
+                if (heard) {
+                    if (first < 0) first = f
+                    last = f
+                } else if (firstBeatOnly && first >= 0 && f - last >= gap) break
+            }
+            if (first >= 0) {
+                from = maxOf(0, first - rate * LEAD_MS / 1000)
+                to = minOf(frames, last + 1 + rate * TAIL_MS / 1000)
+            }
+        }
+        val kept = to - from
+        val fade = minOf(rate * FADE_MS / 1000, kept / 4)
+        val gain = peak.coerceIn(0f, 1f) * 32767f / loudest
+        val bytes = kept * channels * 2
+        val out = ByteBuffer.allocate(44 + bytes).order(ByteOrder.LITTLE_ENDIAN)
+        out.put("RIFF".toByteArray(Charsets.US_ASCII)).putInt(36 + bytes).put("WAVE".toByteArray(Charsets.US_ASCII))
+        out.put("fmt ".toByteArray(Charsets.US_ASCII)).putInt(16).putShort(1).putShort(channels.toShort())
+            .putInt(rate).putInt(rate * channels * 2).putShort((channels * 2).toShort()).putShort(16)
+        out.put("data".toByteArray(Charsets.US_ASCII)).putInt(bytes)
+        for (f in 0 until kept) {
+            val left = kept - f
+            val fadeOut = if (trim && left <= fade) left.toFloat() / fade else 1f
+            for (c in 0 until channels) {
+                val v = src.getShort(dataAt + 2 * ((from + f) * channels + c)) * gain * fadeOut
+                out.putShort(v.roundToInt().coerceIn(-32768, 32767).toShort())
+            }
+        }
+        return out.array()
+    }
 }

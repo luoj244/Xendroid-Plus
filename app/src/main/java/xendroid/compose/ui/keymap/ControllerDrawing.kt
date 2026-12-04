@@ -94,10 +94,13 @@ object DrawnController {
     /** The button drawn at ([x], [y]) (fractions), or null. */
     fun at(x: Float, y: Float): Int? = SPOTS.firstOrNull { it.contains(x, y) }?.index
 
-    /** The body's outline: raised shoulders, the dip between them, and two grips with the notch under. */
-    internal const val BODY = "M100 300C110 238 158 198 230 196C300 196 332 280 440 282C548 280 580 196 650 196C730 198 786 244 805 320" +
+    /**
+     * The body's outline: raised shoulders, the dip between them, and two grips with the notch under. The left half is the
+     * mirror of the right about x = 440, and it is all curves from the left shoulder round and back to it, with no closing line.
+     */
+    internal const val BODY = "M75 320C94 244 150 198 230 196C300 196 332 280 440 282C548 280 580 196 650 196C730 198 786 244 805 320" +
         "C850 420 880 560 872 690C868 780 850 832 790 832C730 834 690 770 600 716C540 686 490 672 440 672" +
-        "C390 672 340 686 280 716C190 770 150 834 90 832C30 830 10 780 8 690C4 560 40 420 70 330Z"
+        "C390 672 340 686 280 716C190 770 150 834 90 832C30 832 12 780 8 690C0 560 30 420 75 320Z"
 
     /** The grips' inner edge, which the body's shadow follows. */
     internal const val NOTCH = "M790 832C730 834 690 770 600 716C540 686 490 672 440 672C390 672 340 686 280 716C190 770 150 834 90 832"

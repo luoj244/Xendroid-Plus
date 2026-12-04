@@ -26,6 +26,7 @@ import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import xendroid.compose.AppContainer
 import xendroid.compose.data.GameFormat
@@ -155,7 +156,10 @@ fun AppNavHost(container: AppContainer) {
             }
         }
     }
+    // The screens the dashboard's tiles open have the move sound of settings; the dashboard its own.
+    val screen = nav.currentBackStackEntryAsState().value?.destination?.route
     ProvideXdNavigation(navigator, remember { xendroid.compose.gamepad.MenuButtonPrefs.swapConfirm(context) }) {
+    xendroid.compose.ui.x360.ProvideSettingsMove(screen, active = x360On.value && screen != null && screen != Routes.LIBRARY) {
     // Round 2: back from a session, what it suggests changing (when there is something).
     xendroid.compose.ui.advice.SessionAdviceHost { titleId, path ->
         val games = runCatching { container.repository.cachedGames() }.getOrDefault(emptyList())
@@ -493,6 +497,7 @@ fun AppNavHost(container: AppContainer) {
                     gameArt = { title -> games.byTitle[title]?.let { games.art(it) } },
                 ))
         }
+    }
     }
     }
 }

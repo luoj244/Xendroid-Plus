@@ -70,7 +70,7 @@ internal class X360TileSpec(
     val onDetails: (() -> Unit)? = null,
     val onPin: (() -> Unit)? = null,
     val selectFirst: Boolean = false,
-    /** What A on it sounds like: a game launches, a panel opens, a switch flips… */
+    /** What A on it sounds like: a game launches; every green tile selects. */
     val sound: X360Sound = X360Sound.SELECT,
 )
 

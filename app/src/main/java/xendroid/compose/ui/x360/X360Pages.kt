@@ -72,6 +72,7 @@ internal fun x360Pages(
         sound = X360Sound.LAUNCH,
     )
 
+    /** A green tile. A: the select sound, whichever tile it is; only one that starts a game says [sound] otherwise. */
     fun action(
         key: String, cell: X360Cell, label: String, icon: ImageVector, detail: String? = null,
         thumbs: List<Any> = emptyList(), sound: X360Sound = X360Sound.SELECT, go: () -> Unit,
@@ -79,7 +80,7 @@ internal fun x360Pages(
 
     /** A tile that drills into "my games & apps" (or pins, recent, a collection, results). */
     fun panel(key: String, cell: X360Cell, label: String, icon: ImageVector, detail: String? = null,
-              thumbs: List<Any> = emptyList(), go: () -> Unit) = action(key, cell, label, icon, detail, thumbs, X360Sound.OPEN, go)
+              thumbs: List<Any> = emptyList(), go: () -> Unit) = action(key, cell, label, icon, detail, thumbs, go = go)
 
     /** No game for the big tile yet: still looking, a failed scan, or no folder chosen. */
     fun stateTile(key: String, cell: X360Cell): X360TileSpec = when (state) {
@@ -129,11 +130,12 @@ internal fun x360Pages(
         add(
             if (last != null) action("home:continue", X360Cell(0, 0), s(R.string.x360_continue), XdIcons.disc, detail = last.name,
                 sound = X360Sound.LAUNCH) { a.play(last) }
-            else action("home:continue", X360Cell(0, 0), s(R.string.x360_continue), XdIcons.disc, detail = s(R.string.x360_continue_none),
-                sound = X360Sound.OPEN) { a.openView(LibraryFilter.All, "") },
+            else action("home:continue", X360Cell(0, 0), s(R.string.x360_continue), XdIcons.disc, detail = s(R.string.x360_continue_none)) {
+                a.openView(LibraryFilter.All, "")
+            },
         )
-        add(action("home:pins", X360Cell(0, 1), pinsLabel, XdIcons.pin, sound = X360Sound.OPEN) { a.openView(LibraryFilter.Favorites, "") })
-        add(action("home:recent", X360Cell(0, 2), recentLabel, XdIcons.clock, sound = X360Sound.OPEN) { a.openView(LibraryFilter.Recent, "") })
+        add(action("home:pins", X360Cell(0, 1), pinsLabel, XdIcons.pin) { a.openView(LibraryFilter.Favorites, "") })
+        add(action("home:recent", X360Cell(0, 2), recentLabel, XdIcons.clock) { a.openView(LibraryFilter.Recent, "") })
         val hero = featured.getOrNull(0)
         add(if (hero != null) game("home:hero", hero, X360Cell(1, 0, 2, 2), big = true) else stateTile("home:hero", X360Cell(1, 0, 2, 2)))
         // One of your games picked for the day first, then the ones you played and pinned.
@@ -174,7 +176,7 @@ internal fun x360Pages(
             val line = mostPlayed?.let { res.getString(R.string.x360_most_played, formatPlayTime(data.played(it)?.playedMs ?: 0L)) } ?: gameLine(hero)
             add(game("games:hero", hero, X360Cell(0, 0, 2, 2), big = true, line = line))
         } else add(stateTile("games:hero", X360Cell(0, 0, 2, 2)))
-        add(action("games:search", X360Cell(0, 2, 2, 1), s(R.string.x360_search_games), XdIcons.search, sound = X360Sound.OPEN) { a.search() })
+        add(action("games:search", X360Cell(0, 2, 2, 1), s(R.string.x360_search_games), XdIcons.search) { a.search() })
         add(panel("games:mine", X360Cell(2, 0), myGames, XdIcons.grid, detail = count(data.games.size)) { a.openView(LibraryFilter.All, "") })
         add(panel("games:pins", X360Cell(3, 0), pinsLabel, XdIcons.pin, detail = pins.size.takeIf { it > 0 }?.toString()) {
             a.openView(LibraryFilter.Favorites, "")
@@ -224,17 +226,16 @@ internal fun x360Pages(
         action("settings:data", X360Cell(1, 1), s(R.string.x360_data), XdIcons.save) { a.links.onOpenSettingsSection(SettingsSectionIds.DATA) },
         action("settings:folders", X360Cell(2, 1), folders, XdIcons.folder) { a.links.onOpenGameFolders() },
         action("settings:drivers", X360Cell(3, 1), drivers, XdIcons.chip) { a.links.onOpenDrivers() },
-        action("settings:standard", X360Cell(0, 2, 2, 1), s(R.string.x360_standard), XdIcons.exit, detail = s(R.string.x360_standard_sub),
-            sound = X360Sound.CLOSE) {
+        action("settings:standard", X360Cell(0, 2, 2, 1), s(R.string.x360_standard), XdIcons.exit, detail = s(R.string.x360_standard_sub)) {
             a.links.onExitExperience()
         },
         action("settings:about", X360Cell(2, 2), about, XdIcons.info) { a.links.onOpenAbout() },
         action("settings:sounds", X360Cell(3, 2), s(if (a.soundsOn) R.string.x360_sounds_on else R.string.x360_sounds_off),
-            if (a.soundsOn) XdIcons.speaker else XdIcons.mute, sound = X360Sound.TOGGLE) { a.toggleSounds() },
+            if (a.soundsOn) XdIcons.speaker else XdIcons.mute) { a.toggleSounds() },
         action("settings:updates", X360Cell(4, 0), s(R.string.x360_app_updates), XdIcons.refresh) { a.links.onOpenUpdates() },
         action("settings:controls", X360Cell(4, 1), controls, XdIcons.gamepad) { a.links.onOpenControls() },
         // The console's own tile for switching it off: here, the app closes.
-        action("settings:off", X360Cell(4, 2), s(R.string.x360_turn_off), XdIcons.power, sound = X360Sound.CLOSE) { a.turnOff() },
+        action("settings:off", X360Cell(4, 2), s(R.string.x360_turn_off), XdIcons.power) { a.turnOff() },
     )
 
     return listOf(
