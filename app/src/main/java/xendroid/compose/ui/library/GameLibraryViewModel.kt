@@ -689,7 +689,18 @@ class GameLibraryViewModel(
     /** Coil model for a game's tile: the user's cover, else the icon extracted from this file,
      *  else the copy kept by Title ID (L05), else the app_icon drawable resource id. Kept here so
      *  the View carries no IconCache dep. */
-    fun iconFileOrFallback(game: Game): Any = coverFile(game) ?: R.drawable.app_icon
+    fun iconFileOrFallback(game: Game): Any = coverFile(game)?.let { CoverFile(it) } ?: R.drawable.app_icon
+
+    /**
+     * A cover file that is the same model only while the file is: a new picture saved over a
+     * cover's file (the same path) is another model, so what shows it loads it again at once
+     * instead of keeping the old one until it is built anew.
+     */
+    private class CoverFile(file: File) : File(file.path) {
+        private val stamp = file.lastModified() * 31 + file.length()
+        override fun equals(other: Any?) = other is CoverFile && other.path == path && other.stamp == stamp
+        override fun hashCode() = path.hashCode() * 31 + stamp.hashCode()
+    }
 
     private fun coverFile(game: Game): File? =
         covers.displayCover(game.titleId, game.iconCacheName?.let { iconCache.fileFor(it) })

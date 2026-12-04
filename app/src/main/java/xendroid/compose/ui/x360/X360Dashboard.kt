@@ -76,6 +76,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -591,7 +592,8 @@ private fun X360Channels(
             val page = pages[i]
             val selected = focusKey(page)
             key(page.channel) {
-                Box(Modifier.fillMaxSize().graphicsLayer { translationX = (i - position.value) * pageWidthPx }) {
+                // Above the tab labels (a selected tile that grows is not crossed by their text), under the legend.
+                Box(Modifier.fillMaxSize().zIndex(1f).graphicsLayer { translationX = (i - position.value) * pageWidthPx }) {
                     val pm = if (page.wide) wideM else m
                     for (spec in page.tiles) {
                         val cell = pm.cell(spec.cell)
@@ -644,7 +646,7 @@ private fun X360Channels(
                 Triple(if (swap) "A" else "B", stringResource(R.string.x360_back), onBack),
                 Triple("X", stringResource(R.string.x360_details), onDetails),
             ),
-            modifier = Modifier.offset(m.canvasX + m.margin, m.canvasY + m.canvasH - m.px(56f)),
+            modifier = Modifier.zIndex(2f).offset(m.canvasX + m.margin, m.canvasY + m.canvasH - m.px(56f)),
         )
     }
     LaunchedEffect(paused) { if (!paused) runCatching { focus.requestFocus() } }

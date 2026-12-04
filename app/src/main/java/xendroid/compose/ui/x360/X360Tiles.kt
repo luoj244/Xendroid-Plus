@@ -42,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -118,6 +119,8 @@ internal fun X360FocusBox(
     onTap: () -> Unit,
     onLongPress: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    // The top row grows downward and sideways, so the selected tile never reaches the tab labels.
+    pivotTop: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     var pressed by remember { mutableStateOf(false) }
@@ -147,6 +150,7 @@ internal fun X360FocusBox(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
+                transformOrigin = if (pivotTop) TransformOrigin(0.5f, 0f) else TransformOrigin.Center
                 shadowElevation = shadow * lift
             }
             .pointerInput(onLongPress != null) {
@@ -212,7 +216,7 @@ internal fun X360TileView(
         }
         return
     }
-    X360FocusBox(focused, m, spec.look.spoken, onTap, onLongPress, modifier.size(width, height)) {
+    X360FocusBox(focused, m, spec.look.spoken, onTap, onLongPress, modifier.size(width, height), pivotTop = cell.row == 0) {
         when (val look = spec.look) {
             is X360Look.Action -> ActionBody(spec.key, look, m, width, height)
             is X360Look.GameArt -> GameBody(look, m)
