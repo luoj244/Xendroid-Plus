@@ -62,6 +62,7 @@
     <string name="x360_profile_line">%1$s · %2$s</string>
     <string name="x360_play">play</string>
     <string name="x360_details">details</string>
+    <string name="x360_select">select</string>
     <string name="x360_pin">pin</string>
     <string name="x360_unpin">unpin</string>
     <string name="x360_back">back</string>
@@ -134,6 +135,7 @@
     <string name="x360_guide_games">games &amp; apps</string>
     <string name="x360_tile_title">Customize %1$s</string>
     <string name="x360_tile_sub">A picture and a name of your own for this tile; it still opens the same thing.</string>
+    <string name="x360_tile_name_prompt">Type a name for this tile.</string>
     <string name="x360_tile_picture">Picture</string>
     <string name="x360_tile_reset">Reset</string>
     <string name="x360_tile_done">Done</string>

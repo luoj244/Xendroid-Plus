@@ -160,9 +160,12 @@ The rest of the app follows the experience through its design system (`XdSkin` i
 - **Square corners** everywhere (buttons, cards, covers, lists, menus), as Metro drew them.
 - **No side bar**: the 2012 dashboard had none. Each screen has a back arrow by its name, which
   goes back to the dashboard where the screen has no other way back.
-- **Lists of sections** (Settings, the game sheet…): the chosen line filled with the green.
+- **Lists of sections** (Settings, the game sheet…): the chosen line filled with the green. In
+  landscape, by touch as with a controller, the lines run down a white left side and what the
+  chosen one holds sits on a dark-grey right side.
 - **The dashboard's grey backdrop** behind every page, a game's art only a faint wash over it.
-- **Dialogs** as a band across the whole screen, and the button legend in lowercase.
+- **Dialogs** as a light band across the whole screen, dark words on it, the same wherever they
+  open from (the dashboard or a settings panel), and the button legend in lowercase.
 
 The experience is turned off from the dashboard (settings channel → standard interface) or, with a
 controller, from the Start menu.

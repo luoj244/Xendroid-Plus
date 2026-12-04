@@ -62,6 +62,7 @@
     <string name="x360_profile_line">%1$s · %2$s</string>
     <string name="x360_play">jogar</string>
     <string name="x360_details">detalhes</string>
+    <string name="x360_select">selecionar</string>
     <string name="x360_pin">fixar</string>
     <string name="x360_unpin">desafixar</string>
     <string name="x360_back">voltar</string>
@@ -134,6 +135,7 @@
     <string name="x360_guide_games">jogos e apps</string>
     <string name="x360_tile_title">Personalizar %1$s</string>
     <string name="x360_tile_sub">Uma imagem e um nome seus para este bloco; ele continua abrindo a mesma coisa.</string>
+    <string name="x360_tile_name_prompt">Digite um nome para este bloco.</string>
     <string name="x360_tile_picture">Imagem</string>
     <string name="x360_tile_reset">Restaurar</string>
     <string name="x360_tile_done">Pronto</string>

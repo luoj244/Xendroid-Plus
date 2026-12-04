@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.os.SystemClock
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -87,6 +88,7 @@ import xendroid.compose.core.AllFilesAccess
 import xendroid.compose.data.Game
 import xendroid.compose.gamepad.NavRepeat
 import xendroid.compose.ui.compress.GameCompressViewModel
+import xendroid.compose.ui.design.LocalSwapConfirm
 import xendroid.compose.ui.design.LocalXdToast
 import xendroid.compose.ui.design.PadButton
 import xendroid.compose.ui.design.XdIcons
@@ -483,6 +485,21 @@ private fun X360Channels(
         }
     }
 
+    // A: from the channel names, down into the tiles; on a tile, open it.
+    fun select() {
+        if (headerFocused) {
+            sound(X360Sound.MOVE)
+            onHeaderFocused(false)
+        } else currentSpec?.let { sound(it.sound); it.onActivate() }
+    }
+
+    // X: a game's details; on a tile without any, its own picture and name.
+    fun details() {
+        val spec = currentSpec ?: return
+        val d = spec.onDetails
+        if (d != null) { sound(X360Sound.OPEN); d() } else onCustomize(spec)
+    }
+
     fun onKey(e: KeyEvent): Boolean {
         if (paused) return false
         val code = e.nativeKeyEvent.keyCode
@@ -500,22 +517,13 @@ private fun X360Channels(
         }
         // A arrives as DPAD_CENTER (MainActivity turns the pad's confirm button into it).
         if (code == AndroidKeyEvent.KEYCODE_DPAD_CENTER || code == AndroidKeyEvent.KEYCODE_ENTER || code == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER) {
-            if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
-                if (headerFocused) {
-                    sound(X360Sound.MOVE)
-                    onHeaderFocused(false)
-                } else currentSpec?.let { sound(it.sound); it.onActivate() }
-            }
+            if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) select()
             return true
         }
         return when (padButtonOf(e)) {
             PadButton.LB -> { if (channel > 0) onChannel(channel - 1) else sound(X360Sound.EDGE); true }
             PadButton.RB -> { if (channel < pages.lastIndex) onChannel(channel + 1) else sound(X360Sound.EDGE); true }
-            PadButton.X -> currentSpec?.let { spec ->
-                val details = spec.onDetails
-                if (details != null) { sound(X360Sound.OPEN); details() } else onCustomize(spec)
-                true
-            } ?: false
+            PadButton.X -> if (currentSpec != null) { details(); true } else false
             PadButton.Y -> currentSpec?.onPin?.let { it(); true } ?: false
             else -> false
         }
@@ -608,6 +616,22 @@ private fun X360Channels(
         X360Profile(
             m, profileName, profileLine, onClick = onProfile,
             modifier = Modifier.align(Alignment.TopEnd).padding(end = m.canvasX + m.margin, top = m.canvasY + m.profileTop),
+        )
+        // The pad's buttons along the foot, under the grid: A select, B back, X details. Each
+        // works as a tap too (B as the system's back, so home keeps "press again to leave").
+        val swap = LocalSwapConfirm.current
+        val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+        val onSelect: () -> Unit = { select() }
+        val onBack: () -> Unit = { backDispatcher?.onBackPressed() }
+        val onDetails: () -> Unit = { details() }
+        X360Legend(
+            m,
+            listOf(
+                Triple(if (swap) "B" else "A", stringResource(R.string.x360_select), onSelect),
+                Triple(if (swap) "A" else "B", stringResource(R.string.x360_back), onBack),
+                Triple("X", stringResource(R.string.x360_details), onDetails),
+            ),
+            modifier = Modifier.offset(m.canvasX + m.margin, m.canvasY + m.canvasH - m.px(56f)),
         )
     }
     LaunchedEffect(paused) { if (!paused) runCatching { focus.requestFocus() } }

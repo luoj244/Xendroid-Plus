@@ -473,8 +473,12 @@ fun XdSectionedScreen(
                     BTopBar(title, subtitle = subtitle, subtitleMono = subtitleMono, onBack = onBack, lead = lead, art = art, actions = actions)
                     XdPanel(Modifier.weight(1f).fillMaxWidth().then(if (XdSkin.x360) Modifier.padding(start = 48.dp, end = 48.dp, top = 4.dp, bottom = 28.dp) else Modifier)) {
                     val c = Xd.colors
+                    // Metro: as in the controller layout, the lines down a white left side and
+                    // what the chosen one holds on a dark-grey right side.
+                    val metro = XdSkin.x360
                     Row(Modifier.fillMaxSize()) {
-                        Column(Modifier.width(186.dp).fillMaxHeight().verticalScroll(rememberScrollState())
+                        Column((if (metro) Modifier.weight(0.4f).background(Color(0xFFF8F9F8)) else Modifier.width(186.dp))
+                            .fillMaxHeight().verticalScroll(rememberScrollState())
                             .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             var lastGroup: String? = null
                             for (s in sections) {
@@ -488,8 +492,17 @@ fun XdSectionedScreen(
                                 SecNavItem(s, s.id == current?.id, history::pick, compact = false)
                             }
                         }
-                        VerticalDivider(thickness = 1.dp, color = c.line)
-                        SectionBody(current, Modifier.weight(1f)) { BackToLink(history, sections) }
+                        if (metro) {
+                            val pane = Modifier.weight(0.6f).fillMaxHeight()
+                            XdMetroPanelColors(grey = true) {
+                                Box(pane.background(MetroGreyPane)) {
+                                    SectionBody(current, Modifier.fillMaxSize()) { BackToLink(history, sections) }
+                                }
+                            }
+                        } else {
+                            VerticalDivider(thickness = 1.dp, color = c.line)
+                            SectionBody(current, Modifier.weight(1f)) { BackToLink(history, sections) }
+                        }
                     }
                     }
                 }

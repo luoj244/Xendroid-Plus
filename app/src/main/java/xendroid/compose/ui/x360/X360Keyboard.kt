@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,6 +36,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,13 +48,18 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import xendroid.compose.R
+import xendroid.compose.ui.design.XdDialogEdgeToEdge
 
 /** The keys' pages: letters and numbers, symbols, accented letters. */
 private enum class KeyPage { LETTERS, SYMBOLS, ACCENTS }
@@ -77,7 +84,14 @@ private val FOCUS = Color(0xFF5DB12F)
  * in types too, and the results change behind it as you type.
  */
 @Composable
-internal fun X360Keyboard(query: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
+internal fun X360Keyboard(
+    query: String,
+    onQuery: (String) -> Unit,
+    onClose: () -> Unit,
+    /** The line over the typed text; the search's own when null. */
+    prompt: String? = null,
+    maxLength: Int = 80,
+) {
     var cursor by remember { mutableIntStateOf(query.length) }
     var page by remember { mutableStateOf(KeyPage.LETTERS) }
     var caps by remember { mutableStateOf(false) }
@@ -94,7 +108,7 @@ internal fun X360Keyboard(query: String, onQuery: (String) -> Unit, onClose: () 
     }
     fun type(s: String) {
         val c = cursor.coerceIn(0, query.length)
-        if (query.length + s.length > 80) return
+        if (query.length + s.length > maxLength) return
         set(query.substring(0, c) + s + query.substring(c), c + s.length)
     }
     fun backspace() {
@@ -157,12 +171,13 @@ internal fun X360Keyboard(query: String, onQuery: (String) -> Unit, onClose: () 
                         .padding(horizontal = 28.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(stringResource(R.string.x360_kb_prompt), style = x360Style(keyH * 0.36f), color = X360Colors.text)
+                    Text(prompt ?: stringResource(R.string.x360_kb_prompt), style = x360Style(keyH * 0.36f), color = X360Colors.text)
                     TypedText(query, cursor, keyH)
                 }
                 // The keys.
                 Row(
-                    Modifier.fillMaxWidth().background(PANEL).padding(horizontal = 18.dp, vertical = 12.dp),
+                    // Clear of the navigation bar where one shows (in a window of its own, over a sheet).
+                    Modifier.fillMaxWidth().background(PANEL).navigationBarsPadding().padding(horizontal = 18.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     val sideH = (keyH * 5 + 6.dp * 4 - 6.dp * 2) / 3
@@ -195,7 +210,34 @@ internal fun X360Keyboard(query: String, onQuery: (String) -> Unit, onClose: () 
             }
         }
     }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    LaunchedEffect(Unit) {
+        runCatching { first.requestFocus() }
+        // In a window of its own the focus only holds once the window is up: ask again then.
+        withFrameNanos { }
+        withFrameNanos { }
+        runCatching { first.requestFocus() }
+    }
+}
+
+/**
+ * The keyboard over a sheet (a tile's name): in a window of its own above the sheet's, so it
+ * covers the screen's lower part as on the dashboard, rather than sitting inside the sheet and
+ * scrolling it. Android's own keyboard never comes up.
+ */
+@Composable
+internal fun X360KeyboardDialog(
+    text: String,
+    onText: (String) -> Unit,
+    onClose: () -> Unit,
+    prompt: String? = null,
+    maxLength: Int = 80,
+) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        // The keyboard draws its own shade.
+        (LocalView.current.parent as? DialogWindowProvider)?.window?.setDimAmount(0f)
+        XdDialogEdgeToEdge()
+        X360Keyboard(text, onText, onClose, prompt, maxLength)
+    }
 }
 
 /** What has been typed, on a white field with a green edge, and the cursor where it stands. */
