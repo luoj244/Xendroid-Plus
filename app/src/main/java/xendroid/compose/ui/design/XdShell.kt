@@ -598,6 +598,11 @@ fun XdSingleScreen(
      * the first thing in the column, before [content].
      */
     side: (@Composable ColumnScope.() -> Unit)? = null,
+    /** In the Xbox 360 Experience, the white side's share of the width, and whether it opens with the green icon tile. */
+    sideWeight: Float = 0.34f,
+    sideTile: Boolean = true,
+    /** True when the white side holds its content as it is, without scrolling: a picture then sizes itself to the room there is ([LocalSideFits]). */
+    sideFits: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = Xd.colors
@@ -608,7 +613,7 @@ fun XdSingleScreen(
                 XdPanel(Modifier.weight(1f).fillMaxWidth().then(if (XdSkin.x360) Modifier.padding(start = 48.dp, end = 48.dp, top = 4.dp, bottom = 28.dp) else Modifier)) {
                     SingleBody(side, headIcon, scroll,
                         if (scroll) PaddingValues(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 18.dp) else PaddingValues(start = 22.dp, end = 22.dp, top = 8.dp),
-                        content)
+                        sideWeight, sideTile, sideFits, content)
                 }
             }
         }
@@ -622,7 +627,7 @@ fun XdSingleScreen(
                 XdPanel(Modifier.weight(1f).fillMaxWidth().then(if (XdSkin.x360) Modifier.padding(start = 48.dp, end = 48.dp, top = 4.dp, bottom = 28.dp) else Modifier)) {
                     SingleBody(side, headIcon, scroll,
                         if (scroll) PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp) else PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp),
-                        content)
+                        sideWeight, sideTile, sideFits, content)
                 }
             }
         }
@@ -634,6 +639,9 @@ fun XdSingleScreen(
         overlay?.invoke(this)
     }
 }
+
+/** True inside a white left side that does not scroll (see `sideFits` of [XdSingleScreen]): what it holds can size itself to the room, its weight being what is left. */
+val LocalSideFits = staticCompositionLocalOf { false }
 
 /**
  * The body of a [XdSingleScreen]. In the Xbox 360 Experience, in landscape, a screen that gives a
@@ -647,6 +655,9 @@ private fun SingleBody(
     icon: ImageVector,
     scroll: Boolean,
     pad: PaddingValues,
+    sideWeight: Float,
+    sideTile: Boolean,
+    sideFits: Boolean,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val stacked: @Composable ColumnScope.() -> Unit = {
@@ -660,17 +671,18 @@ private fun SingleBody(
         if (XdSkin.x360 && side != null && maxWidth > maxHeight) {
             val c = Xd.colors
             Row(Modifier.fillMaxSize()) {
-                val left = Modifier.weight(0.34f).fillMaxHeight()
-                val right = Modifier.weight(0.66f).fillMaxHeight()
+                val left = Modifier.weight(sideWeight).fillMaxHeight()
+                val right = Modifier.weight(1f - sideWeight).fillMaxHeight()
+                val sideScroll = rememberScrollState()
                 Column(
-                    left.background(Color(0xFFF8F9F8)).verticalScroll(rememberScrollState())
+                    left.background(Color(0xFFF8F9F8)).then(if (sideFits) Modifier else Modifier.verticalScroll(sideScroll))
                         .padding(start = pad.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr), end = 14.dp, top = 16.dp, bottom = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Box(Modifier.size(64.dp).background(c.acc), contentAlignment = Alignment.Center) {
+                    if (sideTile) Box(Modifier.size(64.dp).background(c.acc), contentAlignment = Alignment.Center) {
                         Icon(icon, null, Modifier.size(34.dp), tint = c.onAcc)
                     }
-                    side()
+                    CompositionLocalProvider(LocalSideFits provides sideFits) { side() }
                 }
                 XdMetroPanelColors(grey = true) {
                     Box(right.background(MetroGreyPane)) {

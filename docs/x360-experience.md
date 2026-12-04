@@ -37,8 +37,9 @@ the game sheet, profiles, content, controls, drivers, dialogs and the in-game me
   the console ran its five promotions and its Kinect tile, one of your games in a big spotlight (a
   different one each day), "my games & apps", three more of your games and updates & DLC. A short
   library leaves the app's own tiles (game folders, controller test, content) in the game slots.
-- **Every channel full**: the 2012 update fitted nine to twelve tiles on each channel, so social,
-  games, apps and settings use all five columns too.
+- **Every channel full**: the 2012 update fitted nine to twelve tiles on each channel, so games,
+  apps and settings use all five columns too. Social is laid out as the console's social page was:
+  three green tiles stacked down the left, the player standing on the rest of the page.
 - **Startup**: when the experience opens (each app start, and when it is turned on), streaks of
   green light cross a dark screen, meet in a line and the app's mark rises out of the glow before
   the tiles fly in. Any button or a tap skips it.
@@ -68,7 +69,7 @@ the game sheet, profiles, content, controls, drivers, dialogs and the in-game me
 | --- | --- |
 | search | A dark search bar across the whole width, as Bing's was (name or Title ID); the matching games under it once you type. Its keyboard follows the console's: the text on top, a–z with the numbers beside them, Cursor (LB, with an arrow) / Symbols (LT) / Caps (L3) and Cursor (RB) / Accents (RT) / Done down the sides, each with its button drawn as on the console, Backspace and Space at the foot; X backspace, Y space, LB / RB move the cursor, LT symbols, RT accents, L3 caps, Start done, B closes |
 | home | Continue (plays the last game you played), my pins, recent, the game you were playing big in the middle, and five more games or the app's own tiles |
-| social | Who plays (profiles), sign in/switch/create, phone as controller, controller test, controls, time played, most played game, touch controls |
+| social | Three tiles down the left: who plays (profiles, sign in/switch/create), phone as controller, controls (which holds the controller test and the key mapping); the player's name and line at the top left of the stage and the mannequin standing on it. Time played is in the player's line; the controller test, touch controls and most played game are on the apps and games channels |
 | games | Most played game, search, my games & apps, pins, recent, a collection (or game folders), install content, updates & DLC, three more games |
 | apps | Updates & DLC, install content, GPU drivers, controls, touch controls, diagnostics, compare runs, user data, app updates, about, game folders, phone as controller, controller test |
 | settings | System (Settings), preferences (Interface), profile, language, data & backup, game folders, GPU drivers, **standard interface** (turns the experience off), about, sounds on/off, app updates, controls, **turn off** (closes the app, as the console's tile switched it off) |
@@ -123,11 +124,15 @@ These follow [DashX360](https://youtube.com/@zivvoz) by ZivvoZ, a fan-made Xbox 
 Windows; they are written anew for Android, with none of DashX360's code or artwork.
 
 - **The Guide**: Back + Start together (or the Xbox / Home button where the pad sends it, or a tap
-  on the player in the top right) opens a panel over the dimmed dashboard: the player at its head,
-  and three tabs. **games & apps** lists your last five games (A plays), then my games & apps, my
-  pins and home; **profile** has who plays, phone as controller, controller test, controls and
-  touch controls; **settings** has system, preferences, sounds on/off, standard interface and turn
-  off. Left / right or LB / RB change tab, up / down move, A chooses, B (or the chord again) closes.
+  on the player in the top right) opens the blade over the dimmed dashboard, laid out after the
+  console's: "Xbox Guide", the player's tile and the clock across the top; the player's tab in the
+  middle as a light column of lines (the chosen one in green, the player's name up its side) with
+  the neighbouring tabs as dark strips either side, their names turned on end; the buttons along
+  the foot. It opens on the player's tab. **games & apps** lists your last five games (A plays),
+  then my games & apps, my pins and home; the player's tab (**profile**) has who plays, phone as
+  controller, controller test, controls and touch controls; **settings** has system, preferences,
+  sounds on/off, standard interface and turn off. Left / right or LB / RB change tab (or tap a
+  strip), up / down move, A chooses, B (or the chord again) closes.
 - **Game art**: X, or a long press, on a game opens its menu: play, details, pin and **game art**.
   Game art has the places to look along the top (LB / RB): **SteamGridDB**, **XboxUnity** (the
   cover library Aurora uses) and **your files**. Under them are the
@@ -177,8 +182,16 @@ The rest of the app follows the experience through its design system (`XdSkin` i
   controller, Diagnostics, Compare runs): in landscape a white left side with a green tile of the
   screen's icon and the summary (what it is, the count, the filters, the games to compare), and the
   page's boxes on a grey right side in the lighter grey. In portrait the summary sits on top.
+  Test controllers and the key mapping page are the exception: their white left side holds the
+  controller drawing alone (no tile), which does not scroll: the drawing takes exactly the room
+  the side has, as large as its height and width allow, so all of it always shows. The grey right
+  side holds the readings or the keys. The test draws LT and RT at their real travel (0 to 255):
+  a pad that sends the L2/R2 key as well as the axis does not jump to 255, and a pad with only the
+  key reads as fully pulled.
 - **Dialogs** as a light band across the whole screen, dark words on it, the same wherever they
   open from (the dashboard or a settings panel), and the button legend in lowercase.
+  Success, warning and error words (and the compatibility colours) are deeper shades on the light
+  panels and dialogs, pale ones only on the grey right side, so they read on either.
 
 The experience is turned off from the dashboard (settings channel → standard interface) or, with a
 controller, from the Start menu.

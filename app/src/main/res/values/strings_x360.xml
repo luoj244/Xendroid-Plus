@@ -136,6 +136,8 @@
     <string name="x360_snd_notify">Notification</string>
     <string name="x360_snd_notify_sub">new games found</string>
     <string name="x360_guide_games">games &amp; apps</string>
+    <string name="x360_guide_title">Xbox Guide</string>
+    <string name="x360_guide_tabs">tabs</string>
     <string name="x360_tile_title">Customize %1$s</string>
     <string name="x360_tile_sub">A picture and a name of your own for this tile; it still opens the same thing.</string>
     <string name="x360_tile_name_prompt">Type a name for this tile.</string>
@@ -215,4 +217,5 @@
     <string name="x360_continue_none">no game played yet</string>
     <string name="x360_art_key_show">Show the key</string>
     <string name="x360_art_key_hide">Hide the key</string>
+    <string name="x360_ct_handheld_motor">Rumble with the device motor</string>
 </resources>

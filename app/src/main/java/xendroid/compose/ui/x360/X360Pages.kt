@@ -153,24 +153,17 @@ internal fun x360Pages(
         }
     }
 
-    // ---- social: who plays (profiles), and the ways to play with others' hardware.
+    // ---- social, laid out as the 2012 social page was: three green tiles stacked down the left
+    // (who plays, where friends sat, then the ways to play with others' hardware) and the player
+    // standing on the rest of the page. The tiles come first, so the top one is the one selected.
     val social = listOf(
-        X360TileSpec("social:me", X360Cell(0, 0, 2, 3),
-            X360Look.Avatar(gamertag ?: s(R.string.x360_player), x360ProfileLine(res, data)), onActivate = { a.links.onOpenProfiles() }),
-        action("social:profiles", X360Cell(2, 0, 2, 1), s(R.string.x360_profiles), XdIcons.user, detail = s(R.string.x360_profiles_sub)) {
+        action("social:profiles", X360Cell(0, 0), s(R.string.x360_profiles), XdIcons.user, detail = s(R.string.x360_profiles_sub)) {
             a.links.onOpenProfiles()
         },
-        action("social:phone", X360Cell(2, 1), s(R.string.x360_phone), XdIcons.phone) { a.links.onOpenPhoneController() },
-        action("social:test", X360Cell(3, 1), s(R.string.x360_controller_test), XdIcons.gamepad) { a.links.onOpenControllerTest() },
-        action("social:controls", X360Cell(2, 2, 2, 1), controls, XdIcons.dpad) { a.links.onOpenControls() },
-        // The fifth column, where the console showed friends: your time played, your most played
-        // game, and the touch controls you play with.
-        action("social:time", X360Cell(4, 0), s(R.string.x360_time_played), XdIcons.clock,
-            detail = formatPlayTime(data.activity.values.sumOf { it.playedMs })) { a.openView(LibraryFilter.Recent, "") },
-        data.games.filter { data.played(it) != null }.maxByOrNull { data.played(it)?.playedMs ?: 0L }?.let { top ->
-            game("social:top", top, X360Cell(4, 1), line = res.getString(R.string.x360_most_played, formatPlayTime(data.played(top)?.playedMs ?: 0L)))
-        } ?: action("social:folders", X360Cell(4, 1), folders, XdIcons.folder) { a.links.onOpenGameFolders() },
-        action("social:touch", X360Cell(4, 2), s(R.string.x360_touch), XdIcons.hand) { a.links.onOpenTouchEditor() },
+        action("social:phone", X360Cell(0, 1), s(R.string.x360_phone), XdIcons.phone) { a.links.onOpenPhoneController() },
+        action("social:controls", X360Cell(0, 2), controls, XdIcons.dpad) { a.links.onOpenControls() },
+        X360TileSpec("social:me", X360Cell(1, 0, 4, 3),
+            X360Look.Avatar(gamertag ?: s(R.string.x360_player), x360ProfileLine(res, data)), onActivate = { a.links.onOpenProfiles() }),
     )
 
     // ---- games: the most played game, the ways into the whole library, and more games.

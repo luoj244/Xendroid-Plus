@@ -136,6 +136,8 @@
     <string name="x360_snd_notify">Notificação</string>
     <string name="x360_snd_notify_sub">novos jogos encontrados</string>
     <string name="x360_guide_games">jogos e apps</string>
+    <string name="x360_guide_title">Guia Xbox</string>
+    <string name="x360_guide_tabs">abas</string>
     <string name="x360_tile_title">Personalizar %1$s</string>
     <string name="x360_tile_sub">Uma imagem e um nome seus para este bloco; ele continua abrindo a mesma coisa.</string>
     <string name="x360_tile_name_prompt">Digite um nome para este bloco.</string>
@@ -215,4 +217,5 @@
     <string name="x360_continue_none">nenhum jogo jogado ainda</string>
     <string name="x360_art_key_show">Mostrar a chave</string>
     <string name="x360_art_key_hide">Ocultar a chave</string>
+    <string name="x360_ct_handheld_motor">Vibrar com o motor do aparelho</string>
 </resources>

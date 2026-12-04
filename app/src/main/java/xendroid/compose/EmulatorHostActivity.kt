@@ -337,11 +337,10 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
         rumbleAmplitudes.clear()
     }
 
+    /** The motor of a controller: its own, or (a pad built into the handheld) the handheld's. */
     private fun controllerVibrator(deviceId: Int): Vibrator? = runCatching {
         val device = InputDevice.getDevice(deviceId) ?: return@runCatching null
-        val vibrator = if (Build.VERSION.SDK_INT >= 31) device.vibratorManager.defaultVibrator
-        else @Suppress("DEPRECATION") device.vibrator
-        vibrator.takeIf { it.hasVibrator() }
+        xendroid.compose.gamepad.PadMotors.vibratorOf(this, device)
     }.getOrNull()
     private val thermalListener = android.os.PowerManager.OnThermalStatusChangedListener { noteThermal(it) }
     private val inputDeviceListener = object : android.hardware.input.InputManager.InputDeviceListener {

@@ -92,20 +92,25 @@ data class XdColors(
     /** The cover's colour behind controller-mode screens. */
     val dyn: Color,
     val controller: Boolean,
-) {
-    val playable = Color(0xFF7BD77D)
-    val ingame = Color(0xFFE8C55A)
-    val intro = Color(0xFFEC9B52)
-    val boots = Color(0xFFE8765C)
-    val nothing = Color(0xFFE4555C)
-    val none = Color(0xFF7D8981)
+    /**
+     * Status colours (compatibility dots, success / warning / error words): pale on the dark
+     * sets, where they read; deeper on the light Metro panel ([metroPanel]), where pale ones
+     * vanish into the white.
+     */
+    val playable: Color = Color(0xFF7BD77D),
+    val ingame: Color = Color(0xFFE8C55A),
+    val intro: Color = Color(0xFFEC9B52),
+    val boots: Color = Color(0xFFE8765C),
+    val nothing: Color = Color(0xFFE4555C),
+    val none: Color = Color(0xFF7D8981),
     /** Text of an error line; red on dark is too dim for words. */
-    val errText = Color(0xFFFF9EA2)
-    val dangerText = Color(0xFFFFB3B5)
+    val errText: Color = Color(0xFFFF9EA2),
+    val dangerText: Color = Color(0xFFFFB3B5),
     /** A setting the core already had and the app shows now ("NOVO"). */
-    val exposed = Color(0xFF80B8FF)
+    val exposed: Color = Color(0xFF80B8FF),
     /** Changed from the default (global screens). */
-    val changed = Color(0xFFC7A0FF)
+    val changed: Color = Color(0xFFC7A0FF),
+) {
     val warn get() = ingame
     val ok get() = playable
     /** Corner of a cover: square-ish in touch mode, rounder on the big controller carousel. */
@@ -366,6 +371,9 @@ fun XdColors.metroPanel(): XdColors = copy(
     sheet = Color(0xFFF3F4F3), line = Color(0x1F000000), line2 = Color(0x38000000),
     fg = Color(0xFF1E2120), fg2 = Color(0xFF474C4A), fg3 = Color(0xFF747A77),
     acc = Color(0xFF4A9E28), onAcc = Color.White, dyn = Color(0xFFE2E5E3),
+    playable = Color(0xFF2E7D32), ingame = Color(0xFF8A5A00), intro = Color(0xFFB45309), boots = Color(0xFFB4412E),
+    nothing = Color(0xFFC62828), none = Color(0xFF5F6663), errText = Color(0xFFB3261E), dangerText = Color(0xFFB3261E),
+    exposed = Color(0xFF1F5FBF), changed = Color(0xFF6B3FB0),
 )
 
 /**
@@ -379,6 +387,9 @@ fun XdColors.metroGreyPane(): XdColors = copy(
     sheet = Color(0xFF2A2E2D), line = Color(0x29FFFFFF), line2 = Color(0x47FFFFFF),
     fg = Color.White, fg2 = Color(0xFFE6E9E7), fg3 = Color(0xFFCDD1CF),
     acc = Color(0xFF5DB12F), onAcc = Color.White, dyn = MetroGreyPane,
+    playable = Color(0xFF9BE37F), ingame = Color(0xFFF2D36B), intro = Color(0xFFF5AE6C), boots = Color(0xFFF08F78),
+    nothing = Color(0xFFF07178), none = Color(0xFFC3CBC6), errText = Color(0xFFFFB3B5), dangerText = Color(0xFFFFC7C9),
+    exposed = Color(0xFFA8D0FF), changed = Color(0xFFD9BFFF),
 )
 
 /** [content] in a Metro panel's tokens (only in the Xbox 360 Experience). */

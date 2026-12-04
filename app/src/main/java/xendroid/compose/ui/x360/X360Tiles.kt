@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
@@ -42,6 +44,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -320,15 +323,33 @@ private fun AvatarBody(look: X360Look.Avatar, m: X360Metrics) {
     val onPicture = remember(X360Custom.revision) { X360Custom.background(context) != null }
     val name = if (onPicture) X360Colors.text else X360Colors.ink
     val line = if (onPicture) X360Colors.textSoft else X360Colors.inkSoft
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0f), Color.White.copy(alpha = 0.08f)))))
-        X360Figure(
-            Modifier.align(Alignment.TopCenter).padding(top = pad).fillMaxHeight(0.72f)
-                .aspectRatio(0.5f, matchHeightConstraintsFirst = true),
-        )
-        Column(Modifier.align(Alignment.BottomStart).padding(pad)) {
-            Text(look.name, style = x360Style(m.tagSize * 1.3f, FontWeight.Light), color = name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(look.line, style = x360Style(m.subSize), color = line, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (maxWidth > maxHeight * 1.2f) {
+            // The page's stage, as the console set it: the name and the player's line at the top
+            // left, the player standing beside them.
+            // High on the page the floor is still charcoal, so these are white with a soft shadow
+            // (the dark ink above is for the portrait layout, which sets them on the light floor).
+            val shade = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 2f), 6f)
+            Column(Modifier.align(Alignment.TopStart).padding(start = pad * 1.3f, top = pad).widthIn(max = maxWidth * 0.33f)) {
+                Text(look.name, style = x360Style(m.tagSize * 1.5f, FontWeight.Light).copy(shadow = shade), color = X360Colors.text,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(look.line, style = x360Style(m.subSize).copy(shadow = shade), color = X360Colors.text.copy(alpha = 0.82f),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            X360Figure(
+                Modifier.align(Alignment.BottomStart).padding(start = maxWidth * 0.37f, bottom = pad * 0.4f).fillMaxHeight(0.88f)
+                    .aspectRatio(0.5f, matchHeightConstraintsFirst = true),
+            )
+        } else {
+            X360Figure(
+                Modifier.align(Alignment.TopCenter).padding(top = pad).fillMaxHeight(0.72f)
+                    .aspectRatio(0.5f, matchHeightConstraintsFirst = true),
+            )
+            Column(Modifier.align(Alignment.BottomStart).padding(pad)) {
+                Text(look.name, style = x360Style(m.tagSize * 1.3f, FontWeight.Light), color = name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(look.line, style = x360Style(m.subSize), color = line, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
