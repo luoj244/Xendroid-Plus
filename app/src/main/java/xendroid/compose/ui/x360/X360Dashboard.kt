@@ -217,17 +217,32 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     val sound = rememberX360SoundPlayer(soundsOn)
     // The startup sequence when the experience opens (once per app start, and when turned on).
     var booting by remember { mutableStateOf(X360ExperienceStore.startupPending) }
+    // Then who plays, once per app start: the profiles stand in a row and one is signed in (the page the console
+    // showed when it had started). The profiles are read as it comes; with none, it is left out.
+    var picking by remember { mutableStateOf(X360ExperienceStore.profilePickPending) }
+    var pickers by remember { mutableStateOf<List<GameLibraryViewModel.ActivePlayer>?>(null) }
+    LaunchedEffect(booting, picking) {
+        if (!booting && picking && pickers == null) {
+            val list = viewModel.x360Players()
+            if (list.isEmpty()) {
+                X360ExperienceStore.profilePickPending = false
+                picking = false
+            } else pickers = list
+        }
+    }
+    // The avatar this build once kept for everyone goes to the profile signed in when it is first seen.
+    LaunchedEffect(player?.xuid) { player?.xuid?.let { X360Custom.adoptSharedAvatar(context, it) } }
     // Then the sign-in notice, once per app start: the player's name rising from the bottom edge.
     var signedIn by remember { mutableStateOf(false) }
-    LaunchedEffect(booting, gamertag) {
-        if (!booting && gamertag != null && X360ExperienceStore.signInPending) {
+    LaunchedEffect(booting, picking, gamertag) {
+        if (!booting && !picking && gamertag != null && X360ExperienceStore.signInPending) {
             X360ExperienceStore.signInPending = false
             signedIn = true
         }
     }
     // The tiles fly in from the right, column after column, whenever the dashboard comes back.
     val entry = remember { Animatable(0f) }
-    LaunchedEffect(booting) { if (!booting) entry.animateTo(1f, tween(X360_ENTRY_MS, easing = LinearEasing)) }
+    LaunchedEffect(booting, picking) { if (!booting && !picking) entry.animateTo(1f, tween(X360_ENTRY_MS, easing = LinearEasing)) }
 
     val goTo: (Int) -> Unit = { target ->
         val t = target.coerceIn(0, X360Channel.entries.lastIndex)
@@ -260,9 +275,10 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
         soundsOn = soundsOn,
         toggleSounds = { X360ExperienceStore.setSoundsEnabled(context, !soundsOn) },
         turnOff = { context.findActivity()?.finish() },
+        signInOrOut = { pickers = null; picking = true },
         links = links,
     )
-    val pages = x360Pages(data, state, art, gamertag?.ifBlank { null }, query, pageActions, profilePicture)
+    val pages = x360Pages(data, state, art, gamertag?.ifBlank { null }, query, pageActions)
     // News: the library's games arriving (the first scan finding them, or games added since).
     var gamesKnown by remember { mutableStateOf(games.size) }
     LaunchedEffect(games.size, booting) {
@@ -299,7 +315,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
         },
     )
     fun openGuide() {
-        if (guideOpen || booting || editing) return
+        if (guideOpen || booting || picking || editing) return
         sound(X360Sound.OPEN)
         guideOpen = true
     }
@@ -307,7 +323,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     ConsoleVolumeButtons()
     // B goes back to home (from another channel, or from the channel names); on home the app's
     // own "press again to leave" stays.
-    BackHandler(enabled = view == null && !editing && !booting && !guideOpen && (headerFocused || channel != X360Channel.HOME.ordinal)) {
+    BackHandler(enabled = view == null && !editing && !booting && !picking && !guideOpen && (headerFocused || channel != X360Channel.HOME.ordinal)) {
         sound(X360Sound.BACK)
         headerFocused = false
         goTo(X360Channel.HOME.ordinal)
@@ -316,7 +332,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     // Counts the buttons pressed while the startup plays; any of them skips it.
     var skipSignal by remember { mutableIntStateOf(0) }
 
-    CompositionLocalProvider(LocalX360Sound provides sound) {
+    CompositionLocalProvider(LocalX360Sound provides sound, LocalX360PlayerXuid provides player?.xuid) {
         Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
             val code = e.nativeKeyEvent.keyCode
             if (booting) {
@@ -379,7 +395,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                             profileName = profileName,
                             profileLine = profileLine,
                             profilePicture = profilePicture,
-                            paused = editing || booting || guideOpen || customizing != null || gameMenu != null || artPicker != null,
+                            paused = editing || booting || picking || guideOpen || customizing != null || gameMenu != null || artPicker != null,
                             onChannel = goTo,
                             onHeaderFocused = { headerFocused = it },
                             onProfile = { openGuide() },
@@ -446,6 +462,27 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                 X360ExperienceStore.startupPending = false
                 booting = false
             })
+            if (picking && !booting) X360ProfilePicker(
+                players = pickers,
+                activeXuid = player?.xuid,
+                onSignIn = { xuid ->
+                    scope.launch {
+                        val changed = !xuid.equals(player?.xuid, ignoreCase = true)
+                        if (changed) {
+                            runCatching { viewModel.playAs(xuid, false) }
+                                .onFailure { android.util.Log.w("X360Dashboard", "Signing the profile in failed", it) }
+                        }
+                        X360ExperienceStore.profilePickPending = false
+                        picking = false
+                        // At the start the notice follows by itself; signing in later has its own.
+                        if (changed && !X360ExperienceStore.signInPending) signedIn = true
+                    }
+                },
+                onBack = {
+                    X360ExperienceStore.profilePickPending = false
+                    picking = false
+                },
+            )
             if (signedIn) X360SignIn(profileName, onDone = { signedIn = false })
         }
     }

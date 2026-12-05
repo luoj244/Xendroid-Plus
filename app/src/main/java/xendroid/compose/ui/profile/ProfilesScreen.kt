@@ -92,6 +92,10 @@ import xendroid.compose.ui.profile.ProfileManagerViewModel.ListState
 import xendroid.compose.ui.profile.ProfileManagerViewModel.OpState
 import xendroid.compose.ui.profile.ProfileManagerViewModel.ProfileEntry
 import xendroid.compose.ui.settings.optionText
+import xendroid.compose.ui.x360.X360Custom
+import xendroid.compose.ui.x360.X360ProfileAvatarOption
+import xendroid.compose.ui.x360.message
+import xendroid.compose.ui.x360.rememberX360AvatarImporter
 import xendroid.compose.ui.design.xdRound
 
 // Top-level vals, so a hard cast on a key whose toml section moved would throw
@@ -146,6 +150,8 @@ fun ProfilesScreen(
     var savesOf by remember { mutableStateOf<ProfileEntry?>(null) }
     var slotPicking by remember { mutableStateOf<Int?>(null) }
     var section by rememberSaveable { mutableStateOf(initialSection ?: ProfilesSections.LIST) }
+    // A profile's 3D avatar file for the Xbox 360 Experience, chosen from its menu.
+    val avatarImporter = rememberX360AvatarImporter { _, result -> toast.show(context.getString(result.message())) }
 
     val loaded = listState as? ListState.Loaded
     val profiles = loaded?.profiles.orEmpty()
@@ -200,11 +206,22 @@ fun ProfilesScreen(
 
     menuOf?.let { p ->
         val games = summaries[p.xuid]?.gameTitles.orEmpty()
+        // Whether this profile has an avatar of its own for the Xbox 360 Experience (read again when one is set or removed).
+        val revision = X360Custom.revision
+        val hasAvatar = remember(revision, p.xuid) { X360Custom.avatar(context, p.xuid) != null }
         XdSheet(onDismiss = { menuOf = null }, title = p.gamertag.ifBlank { p.xuid }, subtitle = statusText(p, slots) ?: p.xuid) {
             if (!p.isActive) XdMenuItem(stringResource(R.string.xd_pf_make_active), { menuOf = null; vm.setActive(p.xuid) }, icon = XdIcons.user,
                 subtitle = stringResource(R.string.xd_pf_make_active_sub))
             XdMenuItem(stringResource(R.string.pf_edit), { menuOf = null; editing = Editing.Rename(p) }, icon = XdIcons.text,
                 subtitle = stringResource(R.string.xd_pf_edit_sub))
+            XdMenuItem(stringResource(if (hasAvatar) R.string.x360_avatar_replace else R.string.x360_avatar_import),
+                { menuOf = null; avatarImporter.launch(p.xuid) }, icon = XdIcons.image,
+                subtitle = stringResource(R.string.x360_avatar_import_sub), enabled = !avatarImporter.busy)
+            if (hasAvatar) XdMenuItem(stringResource(R.string.x360_avatar_remove), {
+                menuOf = null
+                X360Custom.clearAvatar(context, p.xuid)
+                toast.show(context.getString(R.string.x360_avatar_removed))
+            }, icon = XdIcons.x, subtitle = stringResource(R.string.x360_avatar_remove_sub))
             XdMenuItem(stringResource(R.string.xd_pf_saves), { menuOf = null; savesOf = p }, icon = XdIcons.save, enabled = games.isNotEmpty(),
                 subtitle = savesText(summaries[p.xuid]))
             XdMenuItem(stringResource(R.string.pf_trash), { menuOf = null; vm.requestDelete(p) }, icon = XdIcons.trash)
@@ -586,6 +603,8 @@ private fun ProfileForm(
             if (two) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { fields.forEach { it(Modifier.weight(1f)) } }
             else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { fields.forEach { it(Modifier.fillMaxWidth()) } }
         }
+        // Only a profile that exists has an avatar file to give: the 3D avatar of the Xbox 360 Experience.
+        if (initial != null) X360ProfileAvatarOption(initial.xuid, initial.gamertag)
         XdNote(stringResource(R.string.xd_pf_form_note))
     }
 }

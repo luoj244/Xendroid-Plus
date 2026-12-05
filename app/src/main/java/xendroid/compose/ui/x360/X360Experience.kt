@@ -26,14 +26,18 @@ object X360ExperienceStore {
     @Volatile
     var startupPending: Boolean = true
 
-    /** The sign-in notice shows once per app start after the startup, and again each time the experience is turned on. */
+    /** The profile picker shows once per app start after the startup (before the notice), and again each time the experience is turned on. */
+    @Volatile
+    var profilePickPending: Boolean = true
+
+    /** The sign-in notice shows once per app start after the startup (and the picker), and again each time the experience is turned on. */
     @Volatile
     var signInPending: Boolean = true
 
     fun prefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY, false)
     fun setEnabled(context: Context, enabled: Boolean) {
-        if (enabled) { startupPending = true; signInPending = true }
+        if (enabled) { startupPending = true; profilePickPending = true; signInPending = true }
         prefs(context).edit { putBoolean(KEY, enabled) }
         // Every screen takes the 2012 look with it (colours, words, corners, frames).
         xendroid.compose.ui.design.XdSkin.x360 = enabled

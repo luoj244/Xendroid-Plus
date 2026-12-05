@@ -47,8 +47,11 @@ internal sealed interface X360Look {
         override val spoken: String get() = listOfNotNull(title, line).joinToString(", ")
     }
 
-    /** Who plays, standing on the background as the social channel showed them. */
-    class Avatar(val name: String, val line: String, val picture: Any? = null) : X360Look {
+    /**
+     * Who plays, standing on the background as the social channel showed them: the name and a line,
+     * and [covers], the nine games played last, in the place of the nine latest achievements.
+     */
+    class Avatar(val name: String, val line: String, val covers: List<CoverArt> = emptyList()) : X360Look {
         override val spoken: String get() = "$name, $line"
     }
 

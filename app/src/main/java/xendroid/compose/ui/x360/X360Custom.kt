@@ -320,6 +320,58 @@ object X360Custom {
         revision++
     }
 
+    // ---------------------------------------------------------------- avatar
+
+    /** Each profile's avatar is a file of its own in here, named by the profile's id (see [X360Players.avatarFileName]). */
+    private const val AVATAR_DIR = "avatars"
+
+    /** What this build kept for everyone, before each profile had its own. */
+    private const val SHARED_AVATAR = "avatar.glb"
+
+    private fun avatarFile(context: Context, xuid: String?): File? =
+        X360Players.avatarFileName(xuid)?.let { File(File(root(context), AVATAR_DIR), it) }
+
+    /** The 3D avatar of profile [xuid] (a .glb, for instance exported from 360sona.com), or null for the plain figure. */
+    fun avatar(context: Context, xuid: String?): File? = avatarFile(context, xuid)?.takeIf { it.isFile }
+
+    /** Copies a .glb in as [xuid]'s avatar, if it is a rigged figure the experience can draw. */
+    suspend fun importAvatar(context: Context, xuid: String?, uri: Uri): Result = withContext(Dispatchers.IO) {
+        val target = avatarFile(context, xuid) ?: return@withContext Result.FAILED
+        val dir = root(context).apply { mkdirs() }
+        val dest = File(dir, "incoming-avatar.glb")
+        val result = copy(context.contentResolver, uri, dest, AvatarGlb.MAX_BYTES)
+        if (result != Result.OK) return@withContext result
+        // Only a figure that can be drawn takes the place of the one in use.
+        val usable = runCatching { AvatarGlb.parse(dest.readBytes()).primitives.isNotEmpty() }.getOrDefault(false)
+        if (!usable) { dest.delete(); return@withContext Result.FAILED }
+        target.parentFile?.mkdirs()
+        target.delete()
+        if (!dest.renameTo(target)) { dest.delete(); return@withContext Result.FAILED }
+        revision++
+        Result.OK
+    }
+
+    fun clearAvatar(context: Context, xuid: String?) {
+        avatar(context, xuid)?.delete()
+        revision++
+    }
+
+    /**
+     * The avatar this build once kept for everyone becomes [xuid]'s, the profile signed in when it is first looked for
+     * (and a backup made before each profile had its own brings it back the same way). It goes to nobody else, and
+     * it never replaces an avatar the profile already has. True when something was moved.
+     */
+    suspend fun adoptSharedAvatar(context: Context, xuid: String?): Boolean = withContext(Dispatchers.IO) {
+        val shared = File(root(context), SHARED_AVATAR)
+        if (!shared.isFile) return@withContext false
+        val target = avatarFile(context, xuid) ?: return@withContext false
+        if (target.isFile) return@withContext false
+        target.parentFile?.mkdirs()
+        val moved = shared.renameTo(target) || runCatching { shared.copyTo(target, overwrite = true); shared.delete() }.getOrDefault(false)
+        if (moved) revision++
+        moved
+    }
+
     // ---------------------------------------------------------------- backup
 
     private const val BACKUP_SETTINGS = "settings.json"

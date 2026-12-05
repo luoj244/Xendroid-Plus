@@ -418,6 +418,20 @@ class GameLibraryViewModel(
         runCatching { refreshActiveProfile() }
     }
 
+    /** Everyone the Xbox 360 Experience's profile picker offers, with the picture each has as the dashboard shows it (empty when the profiles cannot be read). */
+    suspend fun x360Players(): List<ActivePlayer> = withContext(Dispatchers.IO) {
+        runCatching {
+            EmulatorRuntime.ensureLoaded()
+            EmulatorRuntime.emulator
+                ?.list_profiles(ContentPaths.contentRoot().absolutePath)
+                ?.toList().orEmpty()
+                .map {
+                    val tile = xendroid.compose.core.ProfilePaths.tile64Path(it.xuid)
+                    ActivePlayer(it.xuid, it.gamertag.orEmpty(), it.hasAvatar, if (it.hasAvatar) tile.lastModified() else 0L)
+                }
+        }.onFailure { Log.w("GameLibrary", "Reading the profiles for the picker failed", it) }.getOrDefault(emptyList())
+    }
+
     /** L06: played or seen titles that the last scan did not list (file gone, folder away...). */
     private val _missing = MutableStateFlow<List<MissingTitle>>(emptyList())
     val missing: StateFlow<List<MissingTitle>> = _missing.asStateFlow()

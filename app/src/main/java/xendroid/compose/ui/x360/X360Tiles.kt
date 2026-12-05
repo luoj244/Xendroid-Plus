@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -194,8 +195,8 @@ internal fun X360FocusBox(
 
 /**
  * How much a selected tile grows, as a fraction of its size: the usual 8%, or less where that would push its edge more than
- * [room] past where it was (the player's stage on the social page is four columns wide, and 8% of that
- * climbed over the green tiles beside it). Sizes and [room] in the same unit.
+ * [room] past where it was (a tile several columns wide: 8% of that would climb over the tiles beside it).
+ * Sizes and [room] in the same unit.
  */
 internal fun x360FocusGrow(width: Float, height: Float, room: Float): Float {
     val usual = X360_FOCUS_SCALE - 1f
@@ -228,11 +229,16 @@ internal fun X360TileView(
         }
         return
     }
+    if (spec.look is X360Look.Avatar) {
+        // The player has no tile: it stands on the page and the selection lifts it (X360SocialStage).
+        X360AvatarStage(spec.look, m, focused, onTap, onLongPress, modifier.size(width, height))
+        return
+    }
     X360FocusBox(focused, m, spec.look.spoken, onTap, onLongPress, modifier.size(width, height), pivotTop = cell.row == 0) {
         when (val look = spec.look) {
             is X360Look.Action -> ActionBody(spec.key, look, m, width, height)
             is X360Look.GameArt -> if (look.list) GameRowBody(look, m) else GameBody(look, m)
-            is X360Look.Avatar -> AvatarBody(look, m)
+            is X360Look.Avatar -> Unit // drawn above, without a tile
             is X360Look.Search -> SearchBody(look, m, width, height)
             is X360Look.Note -> NoteBody(look, m)
         }
@@ -304,7 +310,7 @@ private fun GameRowBody(look: X360Look.GameArt, m: X360Metrics) {
 
 /** A game's art: the cover over its own blurred copy, or the 64 px icon on the cover's colour. */
 @Composable
-private fun GameArtImage(art: CoverArt, modifier: Modifier) {
+internal fun GameArtImage(art: CoverArt, modifier: Modifier) {
     AsyncImage(art.model, null, modifier, contentScale = if (art.smart) ContentScale.Fit else ContentScale.Crop)
 }
 
@@ -352,73 +358,31 @@ private fun GameBody(look: X360Look.GameArt, m: X360Metrics) {
     }
 }
 
-@Composable
-private fun AvatarBody(look: X360Look.Avatar, m: X360Metrics) {
-    val pad = m.pad
-    // The player stands on the backdrop: dark words on its light floor, white ones on a picture.
-    val context = LocalContext.current
-    val onPicture = remember(X360Custom.revision) { X360Custom.background(context) != null }
-    val name = if (onPicture) X360Colors.text else X360Colors.ink
-    val line = if (onPicture) X360Colors.textSoft else X360Colors.inkSoft
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth > maxHeight * 1.2f) {
-            // The page's stage, as the console set it: the name and the player's line at the top
-            // left, the player standing beside them.
-            // High on the page the floor is still charcoal, so these are white with a soft shadow
-            // (the dark ink above is for the portrait layout, which sets them on the light floor).
-            val shade = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 2f), 6f)
-            Row(Modifier.align(Alignment.TopStart).padding(start = pad * 1.3f, top = pad).widthIn(max = maxWidth * 0.4f),
-                horizontalArrangement = Arrangement.spacedBy(pad * 0.8f)) {
-                if (look.picture != null) X360Gamerpic(look.picture, Modifier.size(m.picSize * 1.15f).border(1.dp, Color.White.copy(alpha = 0.85f)))
-                Column(Modifier.weight(1f, fill = false)) {
-                    Text(look.name, style = x360Style(m.tagSize * 1.5f, FontWeight.Light).copy(shadow = shade), color = X360Colors.text,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(look.line, style = x360Style(m.subSize).copy(shadow = shade), color = X360Colors.text.copy(alpha = 0.82f),
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            X360Figure(
-                Modifier.align(Alignment.BottomStart).padding(start = maxWidth * 0.37f, bottom = pad * 0.4f).fillMaxHeight(0.88f)
-                    .aspectRatio(0.5f, matchHeightConstraintsFirst = true),
-            )
-        } else {
-            X360Figure(
-                Modifier.align(Alignment.TopCenter).padding(top = pad).fillMaxHeight(0.72f)
-                    .aspectRatio(0.5f, matchHeightConstraintsFirst = true),
-            )
-            Row(Modifier.align(Alignment.BottomStart).padding(pad), horizontalArrangement = Arrangement.spacedBy(pad * 0.8f),
-                verticalAlignment = Alignment.CenterVertically) {
-                if (look.picture != null) X360Gamerpic(look.picture, Modifier.size(m.picSize).border(1.dp, name.copy(alpha = 0.6f)))
-                Column(Modifier.weight(1f, fill = false)) {
-                    Text(look.name, style = x360Style(m.tagSize * 1.3f, FontWeight.Light), color = name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(look.line, style = x360Style(m.subSize), color = line, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-    }
-}
-
 /**
  * Who plays, as a plain mannequin of rounded shapes standing on a soft shadow. The app has no
- * avatars of its own; this figure only holds the place the console gave to the player.
+ * avatars of its own; this figure only holds the place the console gave to the player. [lift]: how far
+ * it hovers, as a fraction of its height (see X360Avatar).
  */
 @Composable
-internal fun X360Figure(modifier: Modifier = Modifier) {
+internal fun X360Figure(modifier: Modifier = Modifier, lift: () -> Float = { 0f }) {
     Canvas(modifier) {
         val w = size.width
         val h = size.height
         val cx = w / 2f
-        val body = Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFC3C8C5)), startY = 0f, endY = h)
-        drawOval(
-            Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.22f), Color.Transparent), center = Offset(cx, h * 0.965f), radius = w * 0.34f),
-            topLeft = Offset(cx - w * 0.34f, h * 0.93f), size = Size(w * 0.68f, h * 0.07f),
-        )
-        drawCircle(body, radius = h * 0.075f, center = Offset(cx, h * 0.12f))
-        drawRoundRect(body, topLeft = Offset(cx - w * 0.2f, h * 0.22f), size = Size(w * 0.4f, h * 0.36f), cornerRadius = CornerRadius(w * 0.12f))
-        drawRoundRect(body, topLeft = Offset(cx - w * 0.33f, h * 0.24f), size = Size(w * 0.1f, h * 0.32f), cornerRadius = CornerRadius(w * 0.05f))
-        drawRoundRect(body, topLeft = Offset(cx + w * 0.23f, h * 0.24f), size = Size(w * 0.1f, h * 0.32f), cornerRadius = CornerRadius(w * 0.05f))
-        drawRoundRect(body, topLeft = Offset(cx - w * 0.16f, h * 0.56f), size = Size(w * 0.14f, h * 0.38f), cornerRadius = CornerRadius(w * 0.07f))
-        drawRoundRect(body, topLeft = Offset(cx + w * 0.02f, h * 0.56f), size = Size(w * 0.14f, h * 0.38f), cornerRadius = CornerRadius(w * 0.07f))
+        // White at the head, shading to grey at the feet, so the legs show against the light floor.
+        val body = Brush.verticalGradient(0f to Color(0xFFFFFFFF), 0.4f to Color(0xFFE8EBEA), 1f to Color(0xFF959C99), startY = 0f, endY = h * 0.94f)
+        val fit = AvatarFit.FIGURE
+        val span = (fit.feet - fit.head) * h
+        val up = lift()
+        drawFloorShadow(up, fit.feet, span)
+        translate(top = -up.coerceAtLeast(0f) * span) {
+            drawCircle(body, radius = h * 0.075f, center = Offset(cx, h * 0.12f))
+            drawRoundRect(body, topLeft = Offset(cx - w * 0.2f, h * 0.22f), size = Size(w * 0.4f, h * 0.36f), cornerRadius = CornerRadius(w * 0.12f))
+            drawRoundRect(body, topLeft = Offset(cx - w * 0.33f, h * 0.24f), size = Size(w * 0.1f, h * 0.32f), cornerRadius = CornerRadius(w * 0.05f))
+            drawRoundRect(body, topLeft = Offset(cx + w * 0.23f, h * 0.24f), size = Size(w * 0.1f, h * 0.32f), cornerRadius = CornerRadius(w * 0.05f))
+            drawRoundRect(body, topLeft = Offset(cx - w * 0.16f, h * 0.56f), size = Size(w * 0.14f, h * 0.38f), cornerRadius = CornerRadius(w * 0.07f))
+            drawRoundRect(body, topLeft = Offset(cx + w * 0.02f, h * 0.56f), size = Size(w * 0.14f, h * 0.38f), cornerRadius = CornerRadius(w * 0.07f))
+        }
     }
 }
 

@@ -182,6 +182,7 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, links: SettingsLin
                 X360StartupVideoOption()
                 X360SoundPackOption()
                 X360BackgroundOption()
+                X360AvatarOption()
                 X360BackupOption()
                 SettingLevelOption(panel.level) { panel.level = it }
                 MenuButtonsOption()

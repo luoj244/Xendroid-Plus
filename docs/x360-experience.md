@@ -24,12 +24,12 @@ the game sheet, profiles, content, controls, drivers, dialogs and the in-game me
   reference canvas and scaled, so a 16:9 picture keeps the console's proportions; wider phones get
   a centred picture, portrait lays the same grid on its side.
 - **Tiles**: flat green with a white glyph and a lowercase label, or a game's art with its title.
-  The selected tile grows to 1.08× (less on a tile so big that would climb over its neighbours, like the player on the social page), lifts on a shadow, gets a white frame, a quick flash and a
-  sheen in its corner.
+  The selected tile grows to 1.08×, lifts on a shadow, gets a white frame, a quick flash and a
+  sheen in its corner. The player on the social page has no tile: the selection lifts the avatar itself (below).
 - **A dark theme**: a charcoal gradient falling to near black, a faint light from the upper left,
   the player's name, line and picture in the top right corner of every channel. The picture is the one
   set in the profile's own screen (a green tile with a person until there is one); it is the same in the
-  Guide and beside the name on the social page, and the name and picture are read again each time the
+  Guide, and the name and picture are read again each time the
   dashboard comes back in front, so a renamed profile or a new picture shows at once.
 - **Motion**: channels slide with a long settle and their columns trail slightly (parallax); the
   tiles fly in column by column when the dashboard appears; drilling into "my games & apps" zooms
@@ -42,11 +42,27 @@ the game sheet, profiles, content, controls, drivers, dialogs and the in-game me
   library leaves the app's own tiles (game folders, controller test, content) in the game slots.
 - **Every channel full**: the 2012 update fitted nine to twelve tiles on each channel, so games,
   apps and settings use all five columns too (games is the exception, laid out as that page was; see its row below). Social is laid out as the console's social page was:
-  three green tiles stacked down the left, the player standing on the rest of the page.
+  three green tiles stacked down the left, the player standing on the rest of the page with no tile round
+  them: name and line at the top left, the nine games played last under them (where the console showed the
+  nine latest achievements).
 - **Startup**: when the experience opens (each app start, and when it is turned on), streaks of
   green light cross a dark screen, meet in a line and the app's mark rises out of the glow before
   the tiles fly in. Any button or a tap skips it.
-- **Sign-in notice**: right after the startup (once per app start, and when the experience is turned
+- **Sign in or out**: when the startup ends (once per app start, and when the experience is turned on) the
+  console's sign-in page opens, set out as it was: **sign in or out** and **Choose your profile** at the top right
+  over a dark studio floor, and the profiles standing in a row on it, each as its own avatar (the plain figure for a
+  profile that has none) with its picture, whether it is signed in and its name written to the right of it. The one
+  selected floats, its writing rising with it; on a landscape screen the next profile stands half out of view at the
+  right edge. Landscape shows three profiles in full and portrait two; with more, the row slides with the
+  selection and an arrow shows at the left once it has moved. A (or a tap on the one selected) signs that profile in
+  as player 1 and goes on; B (or Back) keeps who is signed in. A profile with no avatar of its own is asked first, in a
+  sheet: **Import avatar** (choose the .glb file), **Continue** (sign in with the plain figure) or **How to get an
+  avatar** (the steps below); B leaves the sheet and the profile stays signed out. The Guide's profile tab has the same page as
+  **sign in or out**, to change who plays later (a notice follows when it changed). The page is left out at the start
+  when the profiles cannot be read. It is the app's own list of profiles, the same one the profile screen manages:
+  signing in here is the same as choosing a profile there. The app has no gamerscore, so none is shown under the
+  name; with a picture of your own as the background, that picture stays behind the page.
+- **Sign-in notice**: right after the picker (once per app start, and when the experience is turned
   on) a closed ring holding the app's mark slides up from the bottom edge while a green sweep goes round
   it, then a charcoal pill opens out from it and the player's name reads "signed in". After a few
   seconds the name goes, the pill closes round the ring again and the ring slides down. It has the
@@ -81,7 +97,7 @@ the game sheet, profiles, content, controls, drivers, dialogs and the in-game me
 | --- | --- |
 | search | A dark search bar across the whole width, as Bing's was (name or Title ID); the matching games under it once you type. Its keyboard follows the console's: the text on top, a–z with the numbers beside them, Cursor (LB, with an arrow) / Symbols (LT) / Caps (L3) and Cursor (RB) / Accents (RT) / Done down the sides, each with its button drawn as on the console, Backspace and Space at the foot; X backspace, Y space, LB / RB move the cursor, LT symbols, RT accents, L3 caps, Start done, B closes |
 | home | Continue (plays the last game you played), my pins, recent, the game you were playing big in the middle, and five more games or the app's own tiles |
-| social | Three tiles down the left: who plays (profiles, sign in/switch/create), phone as controller, controls (which holds the controller test and the key mapping); the player's picture, name and line at the top left of the stage and the mannequin standing on it. Time played is in the player's line; the controller test, touch controls and most played game are on the apps and games channels |
+| social | Three tiles down the left: who plays (profiles, sign in/switch/create), phone as controller, controls (which holds the controller test and the key mapping); the player's name and line at the top left of the stage, the nine games played last under them, the avatar standing on the floor in front (selected, it floats: A opens the profiles, X the avatar's settings). Time played is in the player's line; the controller test, touch controls and most played game are on the apps and games channels |
 | games | As the 2012 games page was laid out: three green tiles down the left (my games & apps, pins, search games); two columns of bigger tiles beside them, a column and a half wide and a row and a half tall (your most played game, then three more of yours); and three lighter tiles down the right (two more games as lines of a list, with their small cover, and recent). A short library leaves install content, updates & DLC and game folders in the big slots, and controller test and phone as controller in the right ones. A collection is chosen under show me in my games & apps |
 | apps | Updates & DLC, install content, GPU drivers, controls, touch controls, diagnostics, compare runs, user data, app updates, about, game folders, phone as controller, controller test |
 | settings | System (Settings), preferences (Interface), profile, language, data & backup, game folders, GPU drivers, **standard interface** (turns the experience off), about, sounds on/off, app updates, controls, **turn off** (closes the app, as the console's tile switched it off) |
@@ -167,8 +183,28 @@ Windows; they are written anew for Android, with none of DashX360's code or artw
   same thing; **Reset** gives it back the dashboard's look.
 - **Background** (Settings → Interface): a picture of yours behind the tiles, darkened by **Background
   dimming** (45% by default) so the tiles stand out; **Use built-in** goes back to the grey.
+- **Avatar** (Settings → Interface): a 3D avatar for the profile signed in, on the social page and in the profile
+  picker, in place of the plain figure. **Each profile has its own** (kept under its id, in `x360-custom/avatars/`):
+  signing in as another shows that profile's avatar, or the plain figure, never the last one's. A profile gets its
+  avatar from **Import avatar** on its own **Edit profile** page (and in its menu, with a controller), from this row
+  (for the profile signed in), or when the sign-in page asks for one. **Replace avatar** swaps it for another file and
+  **Remove avatar** (in the same three places, and in the profile's menu once it has one) deletes the app's copy and
+  puts the plain figure back; the file it was made from is not touched, so it can be imported again. An avatar chosen before profiles had their own goes to the profile that was signed in when it was
+  first looked for. Make it at [360sona.com](https://360sona.com) (a fan-made rebuild of the console's avatar editor by Ezra Kruger;
+  not affiliated with this project or with Microsoft), export it as a **.glb** with the skeleton (Bones), Textures and
+  Animations on, bring the file to the device (it must be under 40 MB) and import it. **How to get an avatar** (on
+  the Edit profile page, in this row, and in the sign-in page's sheet) lists those steps and opens the site. It greets once when the page opens,
+  then loops its standing-around animation, and every few rounds of that loop (a short stand at first, then a longer one)
+  does a gesture from the file, as the console's avatars do: a look round, a stretch, a yawn, a check of its bling, a
+  sigh, or a nap that ends with it waking with a start. Every one comes up before any repeats, never the same one
+  twice running, and each blends in and out of standing. They are picked by the names the console gave them, so a
+  file without those animations just stands; the cheering ones (Applause, Hooray!, and the rest) are not used. It is drawn once for every refresh of the screen, on the same frame tick as
+  the page (120 a second on a 120 Hz screen), so it moves as smoothly as the page round it. The avatar is what the selection lands on: selected, it lifts off
+  the floor and hovers with a slow bob, its shadow tightening under it (the plain figure does the same);
+  a touch only selects it first, A opens the profiles and X this setting. Any rigged glTF binary works the same way, so the feature does not
+  depend on that site. Only a file the player chose is ever used; nothing is bundled.
 - **Backup** (Settings → Interface): **Export** saves the startup video, sounds, tile pictures and
-  names, background and the experience's settings (not whether it is on) to one .zip; **Import**
+  names, background, avatar and the experience's settings (not whether it is on) to one .zip; **Import**
   brings a backup back, replacing what is there.
 
 ## Every screen
@@ -219,6 +255,7 @@ controller, from the Start menu.
 | Game sheet | X | Long press |
 | Pin / unpin | Y | — (from the game sheet's favorite) |
 | Back | B: to home, then the app's own "press again to leave" | Back |
+| Sign in or out | Left / right (LB / RB) to a profile, A to sign it in, B to keep who is signed in | Tap a profile to select it, tap it again to sign it in |
 
 The dashboard hides the system bars while it is on screen, as a console has none.
 
@@ -235,12 +272,21 @@ any 16-bit WAV dropped in under that name plays on time at the right volume. A s
 other. The startup sequence is drawn in code
 around the app's own mark, the type is Open Sans (SIL OFL, from the
 designer of Segoe; `assets/font-licenses/OpenSans-OFL.txt`), the glyphs are the app's own icons, and
-the social channel's figure is a plain mannequin holding the player's place.
+the social channel's figure is a plain mannequin holding the player's place until the player imports a
+3D avatar of their own (above).
 
 ## Code
 
 `app/src/main/java/xendroid/compose/ui/x360/`: `X360Experience` (the preference), `X360Theme`
 (colours, type, the 1280×720 metrics), `X360Grid` (pure controller movement, tested in
 `X360GridTest`), `X360Model`, `X360Pages` (the channels' tiles), `X360Tiles`, `X360Dashboard`,
-`X360GamesView`, `X360Startup`, `X360Synth` (tested in `X360SynthTest`) and `X360Sounds`.
+`X360GamesView`, `X360Startup`, `X360Synth` (tested in `X360SynthTest`), `X360Sounds`, the social page's
+player (`X360SocialStage`; the hover's numbers are in `X360Hover`, tested in `X360HoverTest`), and the avatar:
+`X360AvatarModel` (reads the .glb, plays its animations and skins it on the CPU; no Android classes, tested in
+`X360AvatarTest`) and `X360AvatarView` (a transparent `TextureView` with its own EGL/GLES 3 thread that draws it
+unlit, since the file has its lighting baked into its textures; a few figures are kept, so the picker's row and the
+social page share what they have read). `X360Stand` is where a figure stands and hovers (the social page and the
+picker both use it), `X360ProfilePicker` the sign-in page, `X360Players` what it decides apart from drawing (how many
+profiles are in view, where the selection goes, the file name of a profile's avatar; tested in `X360PlayersTest`) and
+`X360SignedIn` reads who is signed in for the screens that have no library view model.
 `AppNavHost` swaps it in for the library and adds `settings/{section}`.

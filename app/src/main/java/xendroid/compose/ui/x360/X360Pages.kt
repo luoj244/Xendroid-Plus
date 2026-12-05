@@ -32,6 +32,8 @@ internal class X360PageActions(
     val toggleSounds: () -> Unit,
     /** The settings channel's "turn off": the app closes, as the console's tile turned it off. */
     val turnOff: () -> Unit,
+    /** The Guide's "sign in or out": the profile picker, as at the start. */
+    val signInOrOut: () -> Unit,
     val links: X360Links,
 )
 
@@ -56,8 +58,6 @@ internal fun x360Pages(
     gamertag: String?,
     query: String,
     a: X360PageActions,
-    /** The player's picture (a file, or a request for it), if they set one. */
-    picture: Any? = null,
 ): List<X360Page> {
     val res = LocalContext.current.resources
     val now = System.currentTimeMillis()
@@ -166,8 +166,14 @@ internal fun x360Pages(
         },
         action("social:phone", X360Cell(0, 1), s(R.string.x360_phone), XdIcons.phone) { a.links.onOpenPhoneController() },
         action("social:controls", X360Cell(0, 2), controls, XdIcons.controller) { a.links.onOpenControls() },
+        // The player is the last stop of the page and has no tile of its own: it stands on the floor, and
+        // the selection lifts it. A opens the profiles, X the settings where its avatar is chosen, and a
+        // touch only selects it first, so a stray one never leaves the page.
         X360TileSpec("social:me", X360Cell(1, 0, 4, 3),
-            X360Look.Avatar(gamertag ?: s(R.string.x360_player), x360ProfileLine(res, data), picture), onActivate = { a.links.onOpenProfiles() }),
+            X360Look.Avatar(gamertag ?: s(R.string.x360_player), x360ProfileLine(res, data), featured.take(9).map(art)),
+            onActivate = { a.links.onOpenProfiles() },
+            onDetails = { a.links.onOpenSettingsSection(SettingsSectionIds.INTERFACE) },
+            selectFirst = true),
     )
 
     // ---- games, as the 2012 games page laid it out: three green tiles down the left (my games, my

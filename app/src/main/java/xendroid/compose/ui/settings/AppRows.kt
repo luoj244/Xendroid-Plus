@@ -20,6 +20,7 @@ import xendroid.compose.ui.x360.X360Sound
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
@@ -44,6 +45,7 @@ import xendroid.compose.ui.x360.X360ExperienceStore
 import xendroid.compose.ui.theme.UiScale
 import xendroid.compose.ui.theme.UiScaleStore
 import xendroid.compose.ui.theme.UiScaling
+import xendroid.compose.ui.x360.message
 
 private tailrec fun Context.activity(): Activity? = when (this) {
     is Activity -> this
@@ -220,6 +222,42 @@ fun X360BackgroundOption() {
                 { X360Custom.setBackgroundDim(context, dim + 10) }, canPrevious = dim > 0, canNext = dim < 80)
         }
     }
+}
+
+/** The 3D avatar of the profile signed in, on the social page and in the profile picker: a .glb of their own (for instance from 360sona.com), or the plain figure. Each profile has its own. */
+@Composable
+fun X360AvatarOption() {
+    val context = LocalContext.current
+    val toast = LocalXdToast.current
+    val revision = X360Custom.revision
+    // Whose avatar this sets: the profile that is signed in now.
+    val player by produceState<xendroid.compose.ui.x360.X360SignedIn?>(null) { value = xendroid.compose.ui.x360.x360SignedIn(context) }
+    val xuid = player?.xuid
+    val name = player?.gamertag?.ifBlank { null } ?: stringResource(R.string.x360_player)
+    val custom = remember(revision, xuid) { X360Custom.avatar(context, xuid) != null }
+    var howTo by remember { mutableStateOf(false) }
+    val importer = xendroid.compose.ui.x360.rememberX360AvatarImporter { _, result ->
+        toast.show(context.getString(result.message()))
+    }
+    XdSheetOption(
+        stringResource(R.string.x360_avatar_title),
+        subtitle = when {
+            xuid == null -> stringResource(R.string.x360_avatar_no_player)
+            custom -> stringResource(R.string.x360_avatar_yours, name)
+            else -> stringResource(R.string.x360_avatar_default, name)
+        },
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            XdButton(stringResource(R.string.x360_howto_button), { howTo = true }, size = XdButtonSize.SM)
+            if (custom) XdButton(stringResource(R.string.x360_avatar_remove), {
+                X360Custom.clearAvatar(context, xuid)
+                toast.show(context.getString(R.string.x360_avatar_removed))
+            }, size = XdButtonSize.SM, enabled = !importer.busy)
+            XdButton(stringResource(if (importer.busy) R.string.x360_custom_importing else R.string.x360_custom_choose),
+                { if (xuid != null) importer.launch(xuid) }, kind = XdButtonKind.PRIMARY, size = XdButtonSize.SM, enabled = !importer.busy && xuid != null)
+        }
+    }
+    if (howTo) xendroid.compose.ui.x360.X360AvatarHowToSheet { howTo = false }
 }
 
 /** Everything the player made the experience into, saved to one file and brought back from it. */

@@ -120,12 +120,16 @@ fun XdButton(
     val c = Xd.colors
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val (bg, fg) = when (kind) {
+    val (bg0, fg0) = when (kind) {
         XdButtonKind.PRIMARY -> c.acc to c.onAcc
         XdButtonKind.SECONDARY -> (if (pressed) c.s4 else c.s3) to c.fg
         XdButtonKind.GHOST -> (if (pressed) c.s2 else Color.Transparent) to c.fg
         XdButtonKind.DANGER -> c.nothing.copy(alpha = 0.22f) to c.dangerText
     }
+    // Dimmed by the colours themselves, not by a layer over the button (see below).
+    val dim = if (enabled) 1f else 0.42f
+    val bg = bg0.copy(alpha = bg0.alpha * dim)
+    val fg = fg0.copy(alpha = fg0.alpha * dim)
     val height = when (size) {
         XdButtonSize.SM -> if (c.controller) 36.dp else 32.dp
         XdButtonSize.MD -> if (c.controller) 42.dp else 38.dp
@@ -146,9 +150,8 @@ fun XdButton(
             .height(height)
             .clip(shape)
             .background(bg)
-            .then(if (kind == XdButtonKind.GHOST) Modifier.border(1.dp, c.line2, shape) else Modifier)
+            .then(if (kind == XdButtonKind.GHOST) Modifier.border(1.dp, c.line2.copy(alpha = c.line2.alpha * dim), shape) else Modifier)
             .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .alpha(if (enabled) 1f else 0.42f)
             .padding(horizontal = pad),
         horizontalArrangement = Arrangement.spacedBy(if (size == XdButtonSize.SM) 6.dp else 8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,

@@ -400,6 +400,7 @@ internal fun x360GuideTabs(
             add(X360GuideItem(stringResource(R.string.x360_tab_home), XdIcons.home, sound = X360Sound.BACK) { home() })
         }),
         X360GuideTab(stringResource(R.string.x360_profile), isPlayer = true, items = listOf(
+            X360GuideItem(stringResource(R.string.x360_pick_title), XdIcons.user, stringResource(R.string.x360_pick_guide_sub), X360Sound.OPEN) { actions.signInOrOut() },
             X360GuideItem(stringResource(R.string.x360_profiles), XdIcons.user, stringResource(R.string.x360_profiles_sub)) { links.onOpenProfiles() },
             X360GuideItem(stringResource(R.string.x360_phone), XdIcons.phone) { links.onOpenPhoneController() },
             X360GuideItem(stringResource(R.string.x360_controller_test), XdIcons.controller) { links.onOpenControllerTest() },
