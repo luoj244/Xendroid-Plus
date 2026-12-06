@@ -110,6 +110,13 @@ internal class X360Metrics private constructor(
     val cellW: Dp get() = px(if (portrait) 201f else if (wide) 234f else 194f)
     val cellH: Dp get() = px(if (portrait) (if (wide) 196f else 151f) else if (wide) 166f else 146f)
 
+    /**
+     * How far apart the channels' pages sit. Less than a screen, so the first column of the next one shows at the
+     * right edge (and the last of the one before at the left), as on the console, where the page was a little narrower
+     * than the screen.
+     */
+    fun pagePitch(): Dp = canvasW - margin - px(if (portrait) 36f else 72f)
+
     /** The same picture with home's bigger grid. */
     fun wide(): X360Metrics = X360Metrics(portrait, unit, canvasX, canvasY, canvasW, canvasH, wide = true)
     val gap: Dp get() = px(10f)

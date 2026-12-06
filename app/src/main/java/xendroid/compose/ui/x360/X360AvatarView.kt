@@ -16,6 +16,10 @@ import android.os.Looper
 import android.util.Log
 import android.view.Choreographer
 import android.view.TextureView
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +31,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +61,20 @@ import java.nio.FloatBuffer
 private const val TAG = "X360Avatar"
 
 /** A figure read from a file, and where its head and feet fall in the view that frames it. */
-internal class AvatarFigure(val model: AvatarModel, val fit: AvatarFit)
+internal class AvatarFigure(val model: AvatarModel, val fit: AvatarFit, private val fitAt: (Float) -> AvatarFit = { fit }) {
+    /**
+     * Where the head and feet fall in a picture [aspect] wide to tall. The home and social pages draw a wider one,
+     * so the figure has room to run in from the edge of the screen and out of it again.
+     */
+    fun fitFor(aspect: Float): AvatarFit = if (aspect == X360_AVATAR_ASPECT) fit else fitAt(aspect)
+
+    /** How long its "Check me out!" takes on the sign-in page, in seconds: the page lets it play before it goes on. 0 when it has none. */
+    val cheerSeconds: Float = run {
+        val lengths = FloatArray(model.clips.size) { model.clips[it].duration }
+        val clip = AvatarGestures.cheerClip(model.clips.map { it.name }, lengths)
+        if (clip >= 0) AvatarMoods.cheerSeconds(lengths[clip]) else 0f
+    }
+}
 
 /**
  * Reads an avatar once and keeps it while its file stays the same. The profile picker shows several at once and
@@ -86,14 +104,34 @@ internal object X360AvatarStore {
         val loaded = runCatching {
             require(file.length() in 1..AvatarGlb.MAX_BYTES) { "the file is empty or too big" }
             val model = AvatarGlb.parse(file.readBytes())
-            AvatarFigure(model, AvatarPlayer(model).fit)
+            val player = AvatarPlayer(model)
+            AvatarFigure(model, player.fit) { player.fitFor(it) }
         }.onFailure { Log.w(TAG, "could not read ${file.name}: ${it.message}") }.getOrNull()
         if (loaded != null) figures[k] = loaded else unreadable += k
         return loaded
     }
 
+    /** How long the "Check me out!" of [xuid]'s avatar runs, in seconds; 0 when it has none or has not been read. */
+    fun cheerSeconds(context: Context, xuid: String): Float {
+        val file = X360Custom.avatar(context, xuid) ?: return 0f
+        return cached(file)?.cheerSeconds ?: 0f
+    }
+
     private fun keyOf(file: File) = "${file.absolutePath}:${file.lastModified()}:${file.length()}"
 }
+
+/**
+ * How a figure that comes and goes is cast: its [role], whether it is [present] now (hidden until it is, and on again
+ * for good once it is), whether it [enters] by running in from the left (the first time only), and what it tells
+ * the page ([onEvent], on the main thread). [fadeMillis] is how long it takes to fade in.
+ */
+internal class AvatarCast(
+    val role: AvatarRole,
+    val present: Boolean,
+    val enters: Boolean = false,
+    val fadeMillis: Int = 200,
+    val onEvent: (AvatarEvent) -> Unit = {},
+)
 
 /**
  * The player's avatar where the plain figure stood, drawn in [modifier]'s box. The picture is wider than the
@@ -110,6 +148,12 @@ internal fun X360Avatar(
     lift: () -> Float = NO_LIFT,
     /** Whose avatar: a profile's id; the profile signed in on the dashboard unless said. */
     xuid: String? = LocalX360PlayerXuid.current,
+    /** What the page asks the figure to be doing: its own life, or on the sign-in page asleep, selected, or chosen. */
+    mood: AvatarMood = AvatarMood.NORMAL,
+    /** How wide the picture is to tall: wide enough for the figure's poses, and wider where it runs in or out of the page. */
+    aspect: Float = X360_AVATAR_ASPECT,
+    /** Set for a figure that comes and goes (the home and social pages); null for one that stays where it is put. */
+    cast: AvatarCast? = null,
     onFit: (AvatarFit) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -137,24 +181,57 @@ internal fun X360Avatar(
         }
         shown == null -> androidx.compose.foundation.layout.Box(modifier)
         else -> {
-            SideEffect { onFit(shown.fit) }
-            val view = remember { AvatarTextureView(context) }
+            val fit = shown.fitFor(aspect)
+            SideEffect { onFit(fit) }
+            val view = remember { AvatarTextureView(context, cast?.role ?: AvatarRole.LIFE, cast?.enters ?: false) }
             DisposableEffect(view) { onDispose { view.release() } }
+            // A figure that comes and goes fades in as it comes on, and its shadow shows only while it stands in its place.
+            val staged = cast != null
+            val visibility = remember { Animatable(if (staged) 0f else 1f) }
+            var grounded by remember { mutableStateOf(!staged) }
+            val shadow by animateFloatAsState(if (grounded) 1f else 0f, tween(200), label = "x360-shadow")
+            val present = cast?.present ?: true
+            val entersNow = cast?.enters ?: false
+            // The fade starts when the first picture is on the screen, not when the page asks for the figure: the
+            // picture takes a few frames, and a fade that ran meanwhile would be over by the time it showed.
+            var drawn by remember { mutableStateOf(!staged) }
+            LaunchedEffect(staged, present, drawn) {
+                if (staged) visibility.animateTo(if (present && drawn) 1f else 0f, tween(cast?.fadeMillis ?: 200, easing = LinearEasing))
+            }
+            val told by rememberUpdatedState(cast?.onEvent)
             // How much of the picture's height the figure takes: a hover is a fraction of the figure's.
-            val span = shown.fit.feet - shown.fit.head
+            val span = fit.feet - fit.head
             BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
                 // The soft shadow under its feet; it stays on the floor while the figure hovers.
-                Canvas(Modifier.fillMaxSize()) {
+                Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = shadow * visibility.value }) {
                     // The picture is centred on the box and wider than it: the feet are across the picture.
-                    val pictureW = size.height * X360_AVATAR_ASPECT
-                    val feetAcross = (size.width - pictureW) / 2f + shown.fit.feetX * pictureW
-                    drawFloorShadow(lift(), shown.fit.feet, span * size.height, feetAcross)
+                    val pictureW = size.height * aspect
+                    val feetAcross = (size.width - pictureW) / 2f + fit.feetX * pictureW
+                    drawFloorShadow(lift(), fit.feet, span * size.height, feetAcross)
                 }
                 AndroidView(
                     factory = { view },
-                    modifier = Modifier.requiredSize(maxHeight * X360_AVATAR_ASPECT, maxHeight)
-                        .graphicsLayer { translationY = -lift().coerceAtLeast(0f) * span * size.height },
-                    update = { it.show(shown.model) },
+                    modifier = Modifier.requiredSize(maxHeight * aspect, maxHeight)
+                        .graphicsLayer {
+                            translationY = -lift().coerceAtLeast(0f) * span * size.height
+                            alpha = visibility.value
+                        },
+                    update = {
+                        it.show(shown.model)
+                        it.mood = mood
+                        it.enters = entersNow
+                        it.present = present
+                        it.onEvent = { e ->
+                            when (e) {
+                                AvatarEvent.SHOWN -> drawn = true
+                                AvatarEvent.ENTERING -> Unit
+                                AvatarEvent.ARRIVED -> grounded = true
+                                AvatarEvent.LEAVING -> grounded = false
+                                AvatarEvent.GONE -> Unit
+                            }
+                            told?.invoke(e)
+                        }
+                    },
                 )
             }
         }
@@ -201,9 +278,42 @@ private fun DrawScope.drawShadowPool(cx: Float, cy: Float, rx: Float, ry: Float,
 }
 
 /** A transparent view that draws the avatar on its own thread while it has a surface. */
-internal class AvatarTextureView(context: Context) : TextureView(context), TextureView.SurfaceTextureListener {
+internal class AvatarTextureView(
+    context: Context,
+    private val role: AvatarRole = AvatarRole.LIFE,
+    enters: Boolean = false,
+) : TextureView(context), TextureView.SurfaceTextureListener {
     private var worker: AvatarRenderer? = null
     private var model: AvatarModel? = null
+
+    /** Whether the figure is on stage: one that comes and goes ([AvatarRole]) is not drawn until it is. */
+    var present: Boolean = role == AvatarRole.LIFE
+        set(value) {
+            field = value
+            worker?.present = value
+        }
+
+    /**
+     * Whether a figure that comes and goes runs in when it comes on (see [AvatarCast.enters]). It follows the page until
+     * the figure is on stage, and is then held, so a page that marks the entrance as made the moment the figure is
+     * asked for cannot take it back from the run that is just starting; a new session on stage sets it again.
+     */
+    var enters: Boolean = enters
+        set(value) {
+            if (present) return
+            field = value
+            worker?.enters = value
+        }
+
+    /** What the figure tells its page (see [AvatarEvent]); called on the main thread. */
+    var onEvent: ((AvatarEvent) -> Unit)? = null
+
+    /** What the page asks the figure to be doing. */
+    var mood: AvatarMood = AvatarMood.NORMAL
+        set(value) {
+            field = value
+            worker?.mood = value
+        }
 
     init {
         isOpaque = false
@@ -222,8 +332,11 @@ internal class AvatarTextureView(context: Context) : TextureView(context), Textu
 
     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
         worker?.stopAndJoin()
-        worker = AvatarRenderer(surface).also {
+        worker = AvatarRenderer(surface, role, enters).also {
             it.model = model
+            it.mood = mood
+            it.present = present
+            it.events = { e -> post { onEvent?.invoke(e) } }
             it.start()
         }
     }
@@ -243,54 +356,252 @@ internal class AvatarTextureView(context: Context) : TextureView(context), Textu
  * the file (a look round, a stretch, a yawn, a nap) now and then; see [AvatarSchedule]. Each change of clip blends
  * from the pose the figure was in, so nothing jumps.
  */
-internal class AvatarPlayer(private val model: AvatarModel) {
+internal class AvatarPlayer(
+    private val model: AvatarModel,
+    private val role: AvatarRole = AvatarRole.LIFE,
+    /** For [AvatarRole.SOCIAL]: whether it runs in from the left when it comes on, or is simply there. */
+    enters: Boolean = false,
+) {
+    /** Read when the figure comes on: it runs in from the left, or is simply there. */
+    @Volatile var enters: Boolean = enters
     val rig = AvatarRig(model)
     /** What the camera frames (see [AvatarRig.framing]). */
     val frame = FloatArray(6)
     /** Where the standing figure's head and feet fall in the picture that frames it. */
     val fit: AvatarFit
+    private val standing = FloatArray(6)
+    private var footX = 0f
+    /** What a figure that comes and goes tells its page; called on the render thread. */
+    var emit: (AvatarEvent) -> Unit = {}
 
-    private val idle = model.clipNamed("standing").let { if (it >= 0) it else if (model.clips.isNotEmpty()) 0 else -1 }
+    private val names = model.clips.map { it.name }
+    private val lengths = FloatArray(model.clips.size) { model.clips[it].duration }
+    /** The clip in which the avatar acts with its prop, if it has one (the prop shows only then). */
+    private val prop = AvatarGestures.propClip(names, lengths)
+    private val idle = model.clipNamed("standing").let { if (it >= 0) it else model.clips.indices.firstOrNull { c -> c != prop } ?: -1 }
     private val hello = model.clipNamed("hello")
+    private val enter = AvatarGestures.enterClip(names, lengths)
+    private val exit = AvatarGestures.exitClip(names, lengths)
+    private val homeAct = AvatarHomeAct(lengths, hello, idle, exit)
     private val schedule = run {
-        val lengths = FloatArray(model.clips.size) { model.clips[it].duration }
-        val gestures = AvatarGestures.of(model.clips.map { it.name }, lengths, setOf(hello, idle))
-        AvatarSchedule(lengths, hello, idle, gestures)
+        val gestures = AvatarGestures.of(names, lengths, setOf(hello, idle))
+        // A prop's performance comes first, so it is seen soon after the greeting. The social page's figure has
+        // already had its greeting on the home page (or runs in), so it does not greet.
+        AvatarSchedule(
+            lengths, if (role == AvatarRole.SOCIAL) -1 else hello, idle, gestures,
+            opening = gestures.firstOrNull { it.size == 1 && it[0] == prop },
+        )
     }
+    /** The moods the sign-in page asks for: asleep, selected (zing), chosen (check me out), and the boing between selected and asleep. */
+    private val moods = AvatarMoods(
+        lengths, AvatarGestures.sleepClip(names, lengths), AvatarGestures.zingClip(names, lengths), AvatarGestures.cheerClip(names, lengths),
+        AvatarGestures.boingClip(names, lengths),
+    )
     private var from: FloatArray? = null
     private var fadeStart = 0.0
+    private var fadeLength = FADE_SECONDS
+    /** Whether the figure has been posed yet: one asleep from its first picture is simply asleep, not blended from the unposed rig. */
+    private var posed = false
+
+    // Coming and going (the home and social roles).
+    private var stageStart = Double.NaN
+    private var entering = false
+    private var enterFrom = 0f
+    private var arriveAt = 0f
+    private var arrived = false
+    private var leaving = false
+    private var leaveStart = 0.0
+    private var gone = false
+    private var shownClip = -1
+    private var reachAspect = 0f
+    private var reachLeft = -Float.MAX_VALUE
+    private var reachRight = Float.MAX_VALUE
+    private val scratch = FloatArray(6)
 
     init {
-        // The gestures are not part of the frame: they stay within what the greeting already needs.
-        rig.framing(listOf(hello, idle).filter { it >= 0 }.distinct().toIntArray(), frame)
-        val standing = FloatArray(6)
+        // The gestures are not part of the frame: they stay within what the greeting already needs. A prop's
+        // performance does not (the prop swings out and the figure leans in to it), so it is.
+        // The zing and the check-me-out rise well above the standing figure, and are done on the sign-in page.
+        rig.framing(listOf(hello, idle, prop, AvatarGestures.zingClip(names, lengths), AvatarGestures.cheerClip(names, lengths))
+            .filter { it >= 0 }.distinct().toIntArray(), frame)
         rig.rest()
         if (idle >= 0) rig.apply(model.clips[idle], 0f)
         rig.update()
         rig.bounds(standing)
-        val footX = rig.footX(standing)
+        footX = rig.footX(standing)
         rig.rest()
         rig.update()
         fit = AvatarCamera.fit(frame, standing, X360_AVATAR_ASPECT, footX)
     }
 
-    fun step(now: Double) {
-        if (schedule.clip < 0) return
-        if (schedule.advance(now)) {
-            from = rig.snapshot()
-            fadeStart = now
+    /** Where the head and feet fall in a picture [aspect] wide to tall. */
+    fun fitFor(aspect: Float): AvatarFit = AvatarCamera.fit(frame, standing, aspect, footX)
+
+    /**
+     * Tells a figure that comes and goes how wide a picture it is drawn in, which says where the picture's edges
+     * are: the social one runs in from the left edge, and the home one is gone once it is past the right.
+     */
+    fun picture(aspect: Float) {
+        if (role == AvatarRole.LIFE || aspect <= 0f || aspect == reachAspect) return
+        reachAspect = aspect
+        val half = AvatarCamera.halfWidth(frame, aspect)
+        val middle = (frame[0] + frame[3]) / 2f
+        reachLeft = middle - half
+        reachRight = middle + half
+        if (role == AvatarRole.SOCIAL && enter >= 0) scanEnter()
+    }
+
+    /**
+     * Finds where in "Enter stage left" the figure first shows at the picture's left edge (the clip starts with it
+     * running in from ten metres out, which would be seconds of nothing), and when it has all but stopped in its place.
+     */
+    private fun scanEnter() {
+        val clip = model.clips[enter]
+        val b = scratch
+        rig.rest(); rig.apply(clip, clip.duration); rig.update(); rig.bounds(b)
+        val end = (b[0] + b[3]) / 2f
+        var from = -1f
+        var arrive = clip.duration
+        var t = 0f
+        while (t <= clip.duration) {
+            rig.rest(); rig.apply(clip, t); rig.update(); rig.bounds(b)
+            if (from < 0f && b[3] > reachLeft) from = maxOf(0f, t - ENTER_SCAN_STEP)
+            if (from >= 0f && kotlin.math.abs((b[0] + b[3]) / 2f - end) < ARRIVE_REACH) {
+                arrive = t
+                break
+            }
+            t += ENTER_SCAN_STEP
         }
+        enterFrom = maxOf(from, 0f)
+        arriveAt = maxOf(arrive, enterFrom)
+        rig.rest(); rig.update()
+    }
+
+    /** Blends from the pose the figure is in now to whatever it takes up next, over [seconds]. */
+    private fun blend(now: Double, seconds: Double) {
+        from = rig.snapshot()
+        fadeStart = now
+        fadeLength = seconds
+    }
+
+    /**
+     * Poses the figure for [now] seconds into its life, in the [mood] its page asks for. A figure that comes and goes
+     * is posed only while it is [present]; false when there is nothing to draw (not on yet, or gone).
+     */
+    fun step(now: Double, mood: AvatarMood = AvatarMood.NORMAL, present: Boolean = true): Boolean = when (role) {
+        AvatarRole.LIFE -> {
+            life(now, mood)
+            true
+        }
+        AvatarRole.SOCIAL -> social(now, present)
+        AvatarRole.HOME -> home(now, present)
+    }
+
+    /** The social page's figure: runs in from the left the first time (and tells its page when it stands), then lives its own life. */
+    private fun social(now: Double, present: Boolean): Boolean {
+        if (!present) return false
+        if (stageStart.isNaN()) {
+            stageStart = now
+            entering = enters && enter >= 0 && model.clips[enter].duration > 0f
+            if (entering) emit(AvatarEvent.ENTERING)
+            else {
+                arrived = true
+                emit(AvatarEvent.ARRIVED)
+            }
+        }
+        if (entering) {
+            val length = model.clips[enter].duration
+            val t = enterFrom + (now - stageStart).toFloat()
+            if (!arrived && t >= arriveAt) {
+                arrived = true
+                emit(AvatarEvent.ARRIVED)
+            }
+            if (t < length) {
+                pose(now, enter, t)
+                return true
+            }
+            // It has run in and stopped: on to its own life from the pose it ended in.
+            entering = false
+            schedule.resume(now)
+            blend(now, FADE_SECONDS)
+        }
+        life(now, AvatarMood.NORMAL)
+        return true
+    }
+
+    /** The home page's figure: the greeting, standing, and then, if the player stays, off to the right until it is out of the picture. */
+    private fun home(now: Double, present: Boolean): Boolean {
+        if (gone || !present || idle < 0) return false
+        if (stageStart.isNaN()) {
+            stageStart = now
+            emit(AvatarEvent.ARRIVED)
+        }
+        val t = now - stageStart
+        if (!leaving && homeAct.leaving(t)) {
+            leaving = true
+            leaveStart = now
+            blend(now, FADE_SECONDS)
+            emit(AvatarEvent.LEAVING)
+        }
+        if (leaving) {
+            val length = model.clips[exit].duration
+            pose(now, exit, (now - leaveStart).toFloat().coerceAtMost(length))
+            rig.bounds(scratch)
+            if (scratch[0] > reachRight || now - leaveStart > length) {
+                gone = true
+                emit(AvatarEvent.GONE)
+                return false
+            }
+            return true
+        }
+        val clip = homeAct.clip(t)
+        if (clip != shownClip) {
+            if (shownClip >= 0) blend(now, FADE_SECONDS)
+            shownClip = clip
+        }
+        pose(now, clip, homeAct.time(t))
+        return true
+    }
+
+    /** Lays [clip] at [time] over the rest pose, blended from the pose before it while a blend is under way. */
+    private fun pose(now: Double, clip: Int, time: Float) {
         rig.rest()
-        rig.apply(model.clips[schedule.clip], schedule.time(now))
+        rig.apply(model.clips[clip], time)
         from?.let { f ->
-            val a = ((now - fadeStart) / FADE_SECONDS).toFloat()
+            val a = ((now - fadeStart) / fadeLength).toFloat()
             if (a >= 1f) from = null else rig.blendFrom(f, a)
         }
         rig.update()
+        posed = true
+    }
+
+    private fun life(now: Double, mood: AvatarMood) {
+        if (schedule.clip < 0) return
+        if (moods.update(now, mood)) {
+            // One that is in a mood from its first picture is simply in it, not blended from the unposed rig.
+            if (posed) blend(now, moods.blendSeconds)
+            // Back to its own life: it starts over standing, as the time spent in the mood is not time it stood.
+            if (moods.mood == AvatarMood.NORMAL) schedule.resume(now)
+        }
+        val clip: Int
+        val time: Float
+        if (moods.mood != AvatarMood.NORMAL) {
+            clip = moods.clip
+            time = moods.time(now)
+        } else {
+            if (schedule.advance(now)) blend(now, FADE_SECONDS)
+            clip = schedule.clip
+            time = schedule.time(now)
+        }
+        pose(now, clip, time)
     }
 
     private companion object {
         const val FADE_SECONDS = 0.3
+        /** How finely "Enter stage left" is searched for where it comes into the picture, in seconds. */
+        const val ENTER_SCAN_STEP = 0.1f
+        /** How near (in the model's units, metres) its place the running figure's middle must be for it to count as arrived. */
+        const val ARRIVE_REACH = 0.3f
     }
 }
 
@@ -302,8 +613,19 @@ internal class AvatarPlayer(private val model: AvatarModel) {
  * tick made 160 pictures a second, 120 of them seen, each at a slightly different point in the animation. The tick's
  * own time says where the animation is, so frames land evenly and a late one catches up.
  */
-private class AvatarRenderer(private val surface: SurfaceTexture) : Thread("x360-avatar"), Choreographer.FrameCallback {
+private class AvatarRenderer(
+    private val surface: SurfaceTexture,
+    private val role: AvatarRole = AvatarRole.LIFE,
+    enters: Boolean = false,
+) : Thread("x360-avatar"), Choreographer.FrameCallback {
     @Volatile var model: AvatarModel? = null
+    /** Whether a figure that comes on runs in (see [AvatarTextureView.enters]); read when it does. */
+    @Volatile var enters: Boolean = enters
+    @Volatile var mood = AvatarMood.NORMAL
+    /** Whether a figure that comes and goes is on stage; the others always are. */
+    @Volatile var present = role == AvatarRole.LIFE
+    /** What the figure tells its page, called on the render thread. */
+    @Volatile var events: ((AvatarEvent) -> Unit)? = null
     @Volatile private var running = true
     @Volatile private var looper: Looper? = null
 
@@ -312,6 +634,10 @@ private class AvatarRenderer(private val surface: SurfaceTexture) : Thread("x360
     private var player: AvatarPlayer? = null
     private var shown: AvatarModel? = null
     private var epoch = 0L
+    /** The last picture swapped in was empty: nothing to draw, so nothing more is swapped until there is. */
+    private var blank = false
+    /** A figure that comes and goes has told its page it is on the screen. */
+    private var told = false
     private val mvp = FloatArray(16)
     private var frames = 0
     private var reportFrom = 0L
@@ -366,8 +692,9 @@ private class AvatarRenderer(private val surface: SurfaceTexture) : Thread("x360
             player = null
             shown = m
             epoch = 0L
+            told = false
             if (m != null) {
-                player = AvatarPlayer(m)
+                player = AvatarPlayer(m, role, enters).also { pl -> pl.emit = { e -> events?.invoke(e) } }
                 scene = AvatarGlScene(m)
             }
             if (TRACE) Log.i(TAG, "figure built in ${(System.nanoTime() - started) / 1_000_000} ms")
@@ -382,14 +709,31 @@ private class AvatarRenderer(private val surface: SurfaceTexture) : Thread("x360
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
         val p = player
         val s = scene
+        var visible = false
         if (p != null && s != null && w > 0 && h > 0) {
-            p.step((frameTimeNanos - epoch) / 1e9)
-            AvatarCamera.viewProjection(p.frame, w.toFloat() / h, 0f, mvp)
-            s.draw(p.rig, mvp)
+            p.picture(w.toFloat() / h)
+            p.enters = enters
+            visible = p.step((frameTimeNanos - epoch) / 1e9, mood, present)
+            if (visible) {
+                AvatarCamera.viewProjection(p.frame, w.toFloat() / h, 0f, mvp)
+                s.draw(p.rig, mvp)
+            }
         }
         val drawn = System.nanoTime()
-        if (!gl.swap()) {
-            Looper.myLooper()?.quit()
+        if (visible || !blank) {
+            if (!gl.swap()) {
+                Looper.myLooper()?.quit()
+                return
+            }
+            blank = !visible
+        }
+        if (visible && !told && role != AvatarRole.LIFE) {
+            told = true
+            events?.invoke(AvatarEvent.SHOWN)
+        }
+        // A figure that is not on stage is looked at again a few times a second, not on every refresh of the screen.
+        if (!visible && role != AvatarRole.LIFE && p != null) {
+            Choreographer.getInstance().postFrameCallbackDelayed(this, IDLE_MILLIS)
             return
         }
         if (TRACE) {
@@ -408,6 +752,7 @@ private class AvatarRenderer(private val surface: SurfaceTexture) : Thread("x360
 
     private companion object {
         const val REPORT_NANOS = 2_000_000_000L
+        const val IDLE_MILLIS = 100L
     }
 }
 

@@ -183,7 +183,7 @@ internal fun x360Pages(
     // own tiles in the game slots. The cells count in quarter columns and half rows.
     val games = buildList {
         fun at(col: Int, row: Int, w: Int, h: Int) = X360Cell(col, row, w, h, sx = 4, sy = 2)
-        val mostPlayed = data.games.filter { data.played(it) != null }.maxByOrNull { data.played(it)?.playedMs ?: 0L }
+        val mostPlayed = data.games.filter { (data.played(it)?.playedMs ?: 0L) > 0L }.maxByOrNull { data.played(it)?.playedMs ?: 0L }
         val hero = mostPlayed ?: byName.firstOrNull()
         val heroCell = at(4, 0, 6, 3)
         if (hero != null) {

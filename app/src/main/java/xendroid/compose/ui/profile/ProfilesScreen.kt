@@ -585,7 +585,7 @@ private fun ProfileForm(
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.pf_gamertag), style = XdText.labelSm, color = Xd.colors.fg2)
-            XdTextInput(gamertag, { if (it.length <= 15) gamertag = it }, Modifier.fillMaxWidth(), placeholder = "XenPlayer", mono = false, width = 640.dp)
+            XdTextInput(gamertag, { if (it.length <= 15) gamertag = it }, Modifier.fillMaxWidth(), placeholder = "XenPlayer", mono = false, width = 640.dp, keyboardOnFocus = false)
             if (gamertag.isNotEmpty() && !valid) XdNote(stringResource(R.string.pf_gamertag_rule), tone = NoteTone.ERROR, icon = XdIcons.warn)
         }
         BoxWithConstraints {

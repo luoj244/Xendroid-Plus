@@ -34,10 +34,25 @@ object X360ExperienceStore {
     @Volatile
     var signInPending: Boolean = true
 
+    /**
+     * The visit on the home page has been played (or the player has been past it): it does not come again, however
+     * often the dashboard is left (a settings screen, a game) and come back to, until a player signs in or the
+     * experience is turned on again.
+     */
+    @Volatile
+    var homeVisitDone: Boolean = false
+
+    /** The social page's figure has run in: it is simply there from then on, until a player signs in again. */
+    @Volatile
+    var socialEntranceDone: Boolean = false
+
     fun prefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY, false)
     fun setEnabled(context: Context, enabled: Boolean) {
-        if (enabled) { startupPending = true; profilePickPending = true; signInPending = true }
+        if (enabled) {
+            startupPending = true; profilePickPending = true; signInPending = true
+            homeVisitDone = false; socialEntranceDone = false
+        }
         prefs(context).edit { putBoolean(KEY, enabled) }
         // Every screen takes the 2012 look with it (colours, words, corners, frames).
         xendroid.compose.ui.design.XdSkin.x360 = enabled

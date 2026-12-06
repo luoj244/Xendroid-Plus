@@ -45,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -62,6 +63,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -84,6 +86,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import xendroid.compose.R
 import xendroid.compose.core.AllFilesAccess
@@ -105,6 +108,7 @@ import xendroid.compose.ui.library.NoVulkanScreen
 import xendroid.compose.ui.library.rememberGameActions
 import xendroid.compose.ui.userdata.openUserData
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Where the dashboard's tiles lead: the app's own screens, by route (see AppNavHost). */
 class X360Links(
@@ -147,6 +151,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     }
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val activity by viewModel.activity.collectAsStateWithLifecycle()
+    val profilePlay by viewModel.profilePlay.collectAsStateWithLifecycle()
     val compat by viewModel.compat.collectAsStateWithLifecycle()
     val collections by viewModel.collections.collectAsStateWithLifecycle()
     val sort by viewModel.sort.collectAsStateWithLifecycle()
@@ -185,8 +190,14 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     }
 
     val games = (state as? LibraryUiState.Loaded)?.games.orEmpty()
-    val data = remember(games, favorites, activity, compat, collections, sort) {
-        LibraryData(games, favorites, activity, compat, collections, sort)
+    // What was played and when is the library's; how long is the signed-in player's own (another profile's time on a
+    // game is not theirs, and a game they have not played shows none).
+    val ownActivity = remember(activity, profilePlay, player?.xuid) {
+        val mine = player?.xuid?.uppercase()?.let { profilePlay[it] }.orEmpty()
+        activity.mapValues { (title, a) -> a.copy(playedMs = mine[title] ?: 0L) }
+    }
+    val data = remember(games, favorites, ownActivity, compat, collections, sort) {
+        LibraryData(games, favorites, ownActivity, compat, collections, sort)
     }
     val cachedArt = remember(coverRevision, games) { HashMap<String, CoverArt>() }
     val art: (Game) -> CoverArt = { g ->
@@ -221,8 +232,12 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     // showed when it had started). The profiles are read as it comes; with none, it is left out.
     var picking by remember { mutableStateOf(X360ExperienceStore.profilePickPending) }
     var pickers by remember { mutableStateOf<List<GameLibraryViewModel.ActivePlayer>?>(null) }
-    LaunchedEffect(booting, picking) {
-        if (!booting && picking && pickers == null) {
+    // The page that follows the startup holds its floor under the startup (and whole when it comes), so the dashboard is
+    // not seen between the two. The page opened from the Guide later fades in over the dashboard, as it did.
+    var afterStartup by remember { mutableStateOf(picking) }
+    // Read while the startup plays, so the page has its profiles the moment the startup is over.
+    LaunchedEffect(picking) {
+        if (picking && pickers == null) {
             val list = viewModel.x360Players()
             if (list.isEmpty()) {
                 X360ExperienceStore.profilePickPending = false
@@ -275,7 +290,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
         soundsOn = soundsOn,
         toggleSounds = { X360ExperienceStore.setSoundsEnabled(context, !soundsOn) },
         turnOff = { context.findActivity()?.finish() },
-        signInOrOut = { pickers = null; picking = true },
+        signInOrOut = { pickers = null; afterStartup = false; picking = true },
         links = links,
     )
     val pages = x360Pages(data, state, art, gamertag?.ifBlank { null }, query, pageActions)
@@ -332,7 +347,31 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     // Counts the buttons pressed while the startup plays; any of them skips it.
     var skipSignal by remember { mutableIntStateOf(0) }
 
-    CompositionLocalProvider(LocalX360Sound provides sound, LocalX360PlayerXuid provides player?.xuid) {
+    // Where the pages have come to rest and whether the dashboard has the screen: what the avatar's comings and goings
+    // (on the home page, then the social page) wait for.
+    val stage = remember { X360StageState() }
+    // Gone from the dashboard in the middle of the visit (a screen opened over it): the visit counts as made.
+    DisposableEffect(stage) { onDispose { if (stage.homeStarted) stage.homeSpent = true } }
+    // The floor that stays over the dashboard from the moment another profile is chosen until the dashboard has been
+    // made ready for it (at home, with the new player's name), so the old page is not seen between the two.
+    var covering by remember { mutableStateOf(false) }
+    val cover = remember { Animatable(0f) }
+    LaunchedEffect(pagePos) {
+        snapshotFlow { pagePos.value }.collect { v ->
+            val r = v.roundToInt()
+            stage.settled = if (abs(v - r) < 0.002f) r else -1
+        }
+    }
+    LaunchedEffect(booting, picking, view) {
+        if (!booting && !picking && view == null) snapshotFlow { entry.value >= 1f }.collect { stage.ready = it }
+        else stage.ready = false
+    }
+    // The visitor on the home page is not seen there again once the player has gone on to another channel.
+    LaunchedEffect(stage.settled) {
+        if (stage.homeStarted && stage.settled != -1 && stage.settled != X360Channel.HOME.ordinal) stage.homeSpent = true
+    }
+
+    CompositionLocalProvider(LocalX360Sound provides sound, LocalX360PlayerXuid provides player?.xuid, LocalX360Stage provides stage) {
         Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
             val code = e.nativeKeyEvent.keyCode
             if (booting) {
@@ -458,13 +497,30 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
             if (actions.preparing) {
                 CircularProgressIndicator(Modifier.align(Alignment.BottomEnd).padding(28.dp).size(30.dp), color = X360Colors.green, strokeWidth = 3.dp)
             }
+            if (booting && picking) X360PickerBackdrop()
             if (booting) X360Startup(soundsOn = soundsOn, skipSignal = skipSignal, onDone = {
                 X360ExperienceStore.startupPending = false
                 booting = false
             })
+            if (covering) Box(Modifier.fillMaxSize().graphicsLayer { alpha = cover.value }) { X360PickerBackdrop() }
             if (picking && !booting) X360ProfilePicker(
                 players = pickers,
+                holdFloor = afterStartup,
                 activeXuid = player?.xuid,
+                onChoose = { xuid ->
+                    if (!xuid.equals(player?.xuid, ignoreCase = true)) {
+                        // A different player starts at home, as a new session does, with the avatar's visit there and
+                        // its entrance on the social page to come; and all of it behind the floor, which is whole
+                        // before the page fades.
+                        covering = true
+                        stage.reset()
+                        channel = X360Channel.HOME.ordinal
+                        scope.launch {
+                            cover.snapTo(1f)
+                            pagePos.snapTo(X360Channel.HOME.ordinal.toFloat())
+                        }
+                    }
+                },
                 onSignIn = { xuid ->
                     scope.launch {
                         val changed = !xuid.equals(player?.xuid, ignoreCase = true)
@@ -474,13 +530,21 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                         }
                         X360ExperienceStore.profilePickPending = false
                         picking = false
+                        afterStartup = false
                         // At the start the notice follows by itself; signing in later has its own.
                         if (changed && !X360ExperienceStore.signInPending) signedIn = true
+                        if (covering) {
+                            // The dashboard is ready for the new player: the floor lifts, and home is there under it.
+                            delay(120)
+                            cover.animateTo(0f, tween(350))
+                            covering = false
+                        }
                     }
                 },
                 onBack = {
                     X360ExperienceStore.profilePickPending = false
                     picking = false
+                    afterStartup = false
                 },
             )
             if (signedIn) X360SignIn(profileName, onDone = { signedIn = false })
@@ -513,7 +577,13 @@ private fun X360Channels(
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val pageWidthPx = with(density) { m.canvasW.toPx() }
+    // The pages sit a little less than a screen apart, so the next one's first column peeks in at the edge.
+    val pitchPx = with(density) { m.pagePitch().toPx() }
+    // The search page does not peek in at the left of home: it goes the whole width of the screen.
+    val screenPx = with(density) { (m.canvasX * 2f + m.canvasW).toPx() }
+    // The edges of the tiles' area, which the page next to the one in view is drawn back from, so its column at the edge stays put.
+    val areaLeftPx = with(density) { (m.canvasX + m.margin).toPx() }
+    val areaRightPx = with(density) { (m.canvasX + m.canvasW - m.margin).toPx() }
     val parallaxPx = with(density) { m.px(24f).toPx() }
     val entryPx = with(density) { m.px(260f).toPx() }
     // A finger dragging the channels sideways, in pages.
@@ -656,11 +726,11 @@ private fun X360Channels(
             .focusRequester(focus)
             .onPreviewKeyEvent { onKey(it) }
             .focusable()
-            .pointerInput(pages.size, pageWidthPx, channel) {
+            .pointerInput(pages.size, pitchPx, channel) {
                 detectHorizontalDragGestures(onDragEnd = { settle() }, onDragCancel = { settle() }) { change, amount ->
                     change.consume()
                     val p = pagePos.value
-                    drag.floatValue = (drag.floatValue - amount / pageWidthPx).coerceIn(-0.35f - p, pages.lastIndex + 0.35f - p)
+                    drag.floatValue = (drag.floatValue - amount / pitchPx).coerceIn(-0.35f - p, pages.lastIndex + 0.35f - p)
                 }
             },
     ) {
@@ -669,7 +739,17 @@ private fun X360Channels(
             val selected = focusKey(page)
             key(page.channel) {
                 // Above the tab labels (a selected tile that grows is not crossed by their text), under the legend.
-                Box(Modifier.fillMaxSize().zIndex(1f).graphicsLayer { translationX = (i - position.value) * pageWidthPx }) {
+                // Home's is over the next one's, so its visitor passes in front of the tiles that peek in as it leaves.
+                val layer = if (page.channel == X360Channel.HOME) 1.5f else 1f
+                Box(Modifier.fillMaxSize().zIndex(layer).graphicsLayer {
+                    val delta = i - position.value
+                    translationX = x360PageShift(delta, pitchPx, screenPx, page.channel == X360Channel.SEARCH)
+                    // The pages beside this one lie further back: smaller and dim, growing as they slide in.
+                    val far = x360PageScale(delta)
+                    scaleX = far
+                    scaleY = far
+                    transformOrigin = TransformOrigin((if (delta > 0f) areaLeftPx else areaRightPx) / size.width, 0.5f)
+                }) {
                     val pm = if (page.wide) wideM else m
                     for (spec in page.tiles) {
                         val cell = pm.cell(spec.cell)
@@ -692,17 +772,19 @@ private fun X360Channels(
                                         val delta = i - position.value
                                         val t = ((entry.value * X360_ENTRY_MS - column * X360_ENTRY_STAGGER_MS) / X360_ENTRY_TILE_MS).coerceIn(0f, 1f)
                                         val arrived = X360Ease.transform(t)
-                                        translationX = delta * column * parallaxPx + (1f - arrived) * entryPx
-                                        alpha = arrived
+                                        translationX = x360ColumnTrail(delta) * column * parallaxPx + (1f - arrived) * entryPx
+                                        alpha = arrived * x360PageBrightness(delta)
                                     },
                             )
                         }
                     }
+                    // The player's avatar visits the home page, at the right beside the tiles that peek in.
+                    if (page.channel == X360Channel.HOME) X360HomeAvatar(m)
                 }
             }
         }
         X360Tabs(
-            m, tabLabels, channel, headerFocused,
+            m, tabLabels, channel,
             onTab = { onHeaderFocused(false); onChannel(it) },
             modifier = Modifier.offset(m.canvasX + m.margin, m.canvasY + m.tabTop).width(m.canvasW - m.margin * 2),
         )

@@ -244,4 +244,55 @@ class X360AvatarTest {
         assertTrue((v["b"] as Map<*, *>).isEmpty())
         assertTrue((v["c"] as List<*>).isEmpty())
     }
+
+    /** A figure (a unit triangle) and a prop beside it, folded away to a millionth by its node's scale. */
+    private fun withFoldedProp(propScale: Float): AvatarModel {
+        val tri = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f)
+        val uv = FloatArray(6)
+        val nodes = listOf(
+            AvatarNode("figure", -1, floatArrayOf(0f, 0f, 0f), floatArrayOf(0f, 0f, 0f, 1f), floatArrayOf(1f, 1f, 1f)),
+            AvatarNode("prop", -1, floatArrayOf(50f, 0f, 0f), floatArrayOf(0f, 0f, 0f, 1f), floatArrayOf(propScale, propScale, propScale)),
+        )
+        val sets = listOf(
+            AvatarVertices(0, -1, tri.copyOf(), uv, IntArray(0), FloatArray(0)),
+            AvatarVertices(1, -1, tri.copyOf(), uv, IntArray(0), FloatArray(0)),
+        )
+        val prims = listOf(0, 1).map { AvatarPrimitive(it, intArrayOf(0, 1, 2), -1, floatArrayOf(1f, 1f, 1f, 1f), AvatarAlpha.OPAQUE, 0.5f, false) }
+        return AvatarModel(nodes, intArrayOf(0, 1), emptyList(), sets, prims, emptyList(), emptyList(), emptyList())
+    }
+
+    @Test
+    fun aPropFoldedAwayAtRestTakesNoRoomInTheBoundsOrTheFeet() {
+        val rig = AvatarRig(withFoldedProp(1e-6f))
+        val b = FloatArray(6)
+        rig.bounds(b)
+        assertNear(1f, b[3], "max x is the figure's, not the prop's far off")
+        assertNear(0f, b[0], "min x")
+        assertNear(0.5f, rig.footX(b), "the feet are the figure's")
+    }
+
+    @Test
+    fun aPropAtItsFullSizeIsInTheBounds() {
+        val rig = AvatarRig(withFoldedProp(1f))
+        val b = FloatArray(6)
+        rig.bounds(b)
+        assertNear(51f, b[3], "max x reaches the prop")
+    }
+
+    @Test
+    fun thePictureReachesTwiceAsFarToEachSideWhenItIsTwiceAsWide() {
+        // A tall frame: the camera stands as far as the height needs, whatever the width of the picture.
+        val frame = floatArrayOf(-0.5f, 0f, -0.3f, 0.5f, 1.8f, 0.3f)
+        val narrow = AvatarCamera.halfWidth(frame, 1.5f)
+        assertEquals(2f * narrow, AvatarCamera.halfWidth(frame, 3f), 1e-4f)
+        // And that reach is where the picture's edge falls: a point that far from the middle, at the middle's depth, is on it.
+        val vp = FloatArray(16)
+        AvatarCamera.viewProjection(frame, 3f, 0f, vp)
+        val x = AvatarCamera.halfWidth(frame, 3f)
+        val y = 0.9f
+        val z = 0f
+        val w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15]
+        assertEquals(1f, (vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / w, 1e-3f)
+        assertEquals(-1f, (vp[0] * -x + vp[4] * y + vp[8] * z + vp[12]) / (vp[3] * -x + vp[7] * y + vp[11] * z + vp[15]), 1e-3f)
+    }
 }

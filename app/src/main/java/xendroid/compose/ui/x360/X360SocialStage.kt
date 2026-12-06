@@ -42,6 +42,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlin.math.PI
 import kotlin.math.cos
@@ -64,8 +66,19 @@ internal fun X360AvatarStage(
     onTap: () -> Unit,
     onLongPress: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    /** How far this stage's left edge is from the left edge of the screen: how far the figure has to run in. */
+    leftEdge: Dp = 0.dp,
 ) {
     var pressed by remember { mutableStateOf(false) }
+    // The figure runs in from the left the first time the player comes to the page, and is simply there after: this
+    // is read afresh (a page set up again, or a new player on stage, must not keep the answer of an earlier one).
+    val stage = LocalX360Stage.current
+    val enters = !stage.socialEntered
+    val present = stage.socialPresent
+    LaunchedEffect(present) { if (present) stage.socialEntered = true }
+    // While it runs in (each time: a new avatar on the page runs in again) it is in front of every tile, a selected
+    // one too (that is lifted above the rest, and the figure would run behind it): until it has stopped in its place.
+    var running by remember { mutableStateOf(false) }
     // Up on a spring when selected, swelling slowly while it hovers; read while drawing, so it never recomposes the page.
     val lift = rememberX360Lift(focused, pressed)
 
@@ -79,7 +92,7 @@ internal fun X360AvatarStage(
     val text = X360Colors.text
     val soft = text.copy(alpha = 0.82f)
 
-    BoxWithConstraints(modifier.zIndex(if (focused) 2f else 0f)) {
+    BoxWithConstraints(modifier.zIndex(if (running) 3f else if (focused) 2f else 0f)) {
         val w = maxWidth
         val h = maxHeight
         val wide = w > h * 1.2f
@@ -117,7 +130,17 @@ internal fun X360AvatarStage(
         }
 
         // The figure, in front of the words as the console stood it: the avatar of whoever is signed in.
-        X360StandingAvatar(LocalX360PlayerXuid.current, centre, headY, feetY, lift)
+        X360StandingAvatar(
+            LocalX360PlayerXuid.current, centre, headY, feetY, lift,
+            cast = AvatarCast(AvatarRole.SOCIAL, present, enters, fadeMillis = 120) { e ->
+                when (e) {
+                    AvatarEvent.ENTERING -> running = true
+                    AvatarEvent.ARRIVED -> running = false
+                    else -> Unit
+                }
+            },
+            reachLeft = leftEdge + centre + m.px(140f),
+        )
 
         // What the selection and a touch land on: the figure itself (about a third as wide as it is tall),
         // not the page round it.

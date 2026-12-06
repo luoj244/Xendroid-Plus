@@ -9,6 +9,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -231,7 +234,7 @@ internal fun X360TileView(
     }
     if (spec.look is X360Look.Avatar) {
         // The player has no tile: it stands on the page and the selection lifts it (X360SocialStage).
-        X360AvatarStage(spec.look, m, focused, onTap, onLongPress, modifier.size(width, height))
+        X360AvatarStage(spec.look, m, focused, onTap, onLongPress, modifier.size(width, height), leftEdge = m.left(cell))
         return
     }
     X360FocusBox(focused, m, spec.look.spoken, onTap, onLongPress, modifier.size(width, height), pivotTop = cell.row == 0) {
@@ -418,16 +421,15 @@ private fun NoteBody(look: X360Look.Note, m: X360Metrics) {
 // ---------------------------------------------------------------- header
 
 /**
- * The channel names across the top, lowercase: the current one in charcoal, the others in grey,
- * the current one green while the selection sits on the names. The row follows the current one
- * when it does not fit (portrait).
+ * The channel names across the top, lowercase: the current one in white, the others in grey, and
+ * any one white while it is hovered, whether the selection (the pad) is on it or a pointer is. The
+ * row follows the current one when it does not fit (portrait).
  */
 @Composable
 internal fun X360Tabs(
     m: X360Metrics,
     labels: List<String>,
     current: Int,
-    headerFocused: Boolean,
     onTab: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -438,12 +440,10 @@ internal fun X360Tabs(
     }
     Row(modifier.horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(m.tabSpacing)) {
         labels.forEachIndexed { i, label ->
+            val hover = remember { MutableInteractionSource() }
+            val hovered by hover.collectIsHoveredAsState()
             val color by animateColorAsState(
-                when {
-                    i == current && headerFocused -> X360Colors.green
-                    i == current -> X360Colors.channel
-                    else -> X360Colors.channelIdle
-                },
+                if (i == current || hovered) X360Colors.channel else X360Colors.channelIdle,
                 tween(220), label = "x360-tab",
             )
             Text(
@@ -453,6 +453,7 @@ internal fun X360Tabs(
                 maxLines = 1,
                 modifier = Modifier
                     .onGloballyPositioned { starts[i] = it.positionInParent().x.toInt() }
+                    .hoverable(hover)
                     .pointerInput(i, onTab) { detectTapGestures { onTab(i) } }
                     .semantics {
                         role = Role.Tab

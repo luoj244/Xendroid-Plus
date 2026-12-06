@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.cos
 
@@ -69,20 +70,39 @@ internal fun rememberX360Lift(focused: Boolean, pressed: Boolean = false): () ->
  * room round it for the poses it takes, so it is sized and set from where the head and the feet fall in it. It is
  * unbounded: the picture is taller than the page when the feet stand below the tiles, and a plain size would
  * cut it to the page's height.
+ *
+ * A figure that comes and goes ([cast]) runs in from the left edge of the screen or out past the right one, so its
+ * picture is made wide enough to reach [reachLeft] and [reachRight] from where its feet stand (the distances to those
+ * edges; 0 where it does not need to).
  */
 @Composable
-internal fun BoxScope.X360StandingAvatar(xuid: String?, centre: Dp, headY: Dp, feetY: Dp, lift: () -> Float) {
+internal fun BoxScope.X360StandingAvatar(
+    xuid: String?,
+    centre: Dp,
+    headY: Dp,
+    feetY: Dp,
+    lift: () -> Float,
+    mood: AvatarMood = AvatarMood.NORMAL,
+    cast: AvatarCast? = null,
+    reachLeft: Dp = 0.dp,
+    reachRight: Dp = 0.dp,
+) {
     // Where the figure's head and feet fall in its picture, told by the avatar once it is read.
     var fit by remember(xuid) { mutableStateOf(AvatarFit.FIGURE) }
     val figH = (feetY - headY) / (fit.feet - fit.head)
     val top = headY - figH * fit.head
     val boxW = figH * 0.5f
+    // The picture reaches as far each way as the figure has to run, and no wider than that.
+    val aspect = (maxOf(reachLeft, reachRight) * 2.4f / figH).coerceIn(X360_AVATAR_ASPECT, X360_STAGE_ASPECT_MAX)
     // The picture is wider than the box and the figure's feet are not always in the middle of it.
-    val across = centre - boxW / 2 - figH * X360_AVATAR_ASPECT * (fit.feetX - 0.5f)
+    val across = centre - boxW / 2 - figH * aspect * (fit.feetX - 0.5f)
     Box(Modifier.align(Alignment.TopStart).offset(x = across, y = top).wrapContentSize(Alignment.TopStart, unbounded = true)) {
-        X360Avatar(Modifier.size(boxW, figH), lift, xuid) { fit = it }
+        X360Avatar(Modifier.size(boxW, figH), lift, xuid, mood, aspect, cast) { fit = it }
     }
 }
+
+/** The widest picture a figure is drawn in, wide to tall, however far it has to run. */
+private const val X360_STAGE_ASPECT_MAX = 5f
 
 /** The frame clock's next tick, in nanoseconds. */
 internal suspend fun withFrameNanosOnce(): Long = androidx.compose.runtime.withFrameNanos { it }

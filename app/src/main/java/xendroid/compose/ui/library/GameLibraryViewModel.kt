@@ -142,6 +142,13 @@ class GameLibraryViewModel(
     private val _activity = MutableStateFlow<Map<String, xendroid.compose.sessions.TitleActivity>>(emptyMap())
     val activity: StateFlow<Map<String, xendroid.compose.sessions.TitleActivity>> = _activity.asStateFlow()
 
+    /**
+     * Play time per profile: the profile's XUID (upper case), then each Title ID and how long that profile played it,
+     * from the finished runs that recorded who was signed in as P1 (a run from before that was recorded is no one's).
+     */
+    private val _profilePlay = MutableStateFlow<Map<String, Map<String, Long>>>(emptyMap())
+    val profilePlay: StateFlow<Map<String, Map<String, Long>>> = _profilePlay.asStateFlow()
+
     /** Redesign: each title's latest own compatibility result, for the library's cards. */
     private val _compat = MutableStateFlow<Map<String, xendroid.compose.compatibility.CompatStatus>>(emptyMap())
     val compat: StateFlow<Map<String, xendroid.compose.compatibility.CompatStatus>> = _compat.asStateFlow()
@@ -440,16 +447,20 @@ class GameLibraryViewModel(
      *  read of the run records per scan. A [LibraryUiState.Loaded.cached] list is unverified,
      *  so it gets the history only. */
     private suspend fun refreshHistory(loaded: LibraryUiState.Loaded) {
-        val (activity, missing) = withContext(Dispatchers.IO) {
+        val (activity, missing, byProfile) = withContext(Dispatchers.IO) {
             val runs = runCatching { xendroid.compose.sessions.SessionRuns.store().runs() }
                 .onFailure { Log.w("GameLibrary", "Reading play history failed", it) }
                 .getOrDefault(emptyList())
             val missing = if (loaded.cached) null else runCatching {
                 repo.missingTitles(loaded.games, loaded.unavailableRoots, xendroid.compose.sessions.lastGamePaths(runs))
             }.onFailure { Log.w("GameLibrary", "Listing missing games failed", it) }.getOrDefault(emptyList())
-            xendroid.compose.sessions.titleActivityOf(runs).associateBy { it.titleId } to missing
+            val byProfile = runs.filter { it.profileXuid != null }
+                .groupBy { it.profileXuid!!.uppercase() }
+                .mapValues { (_, own) -> xendroid.compose.sessions.titleActivityOf(own).associate { it.titleId to it.playedMs } }
+            Triple(xendroid.compose.sessions.titleActivityOf(runs).associateBy { it.titleId }, missing, byProfile)
         }
         _activity.value = activity
+        _profilePlay.value = byProfile
         missing?.let { _missing.value = it }
         _compat.value = withContext(Dispatchers.IO) {
             runCatching { compatibilityStore.all().mapNotNull { (id, c) -> c.latest?.let { id to it.status } }.toMap() }

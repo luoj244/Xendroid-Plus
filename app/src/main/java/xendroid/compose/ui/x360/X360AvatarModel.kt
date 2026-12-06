@@ -712,36 +712,72 @@ internal class AvatarRig(val model: AvatarModel) {
     }
 
     /**
+     * Which vertices of each set are part of something that can be seen. A prop on its own skeleton (the props
+     * 360sona exports) is folded away to nothing at rest, its joints scaled down to a thousandth or less, so its
+     * vertices crowd into points all round the figure: they take no room on the screen, but would stretch the
+     * bounds and drag the feet's place. A vertex counts when a triangle on it has an edge of at least
+     * [MIN_EDGE], about a pixel at the size the figure is drawn.
+     */
+    private fun seen(): Array<BooleanArray> {
+        val seen = Array(model.vertexSets.size) { BooleanArray(model.vertexSets[it].count) }
+        val limit = MIN_EDGE * MIN_EDGE
+        for (p in model.primitives) {
+            val pos = positions[p.vertices]
+            val mark = seen[p.vertices]
+            val ix = p.indices
+            fun far(a: Int, b: Int): Boolean {
+                val dx = pos[3 * a] - pos[3 * b]
+                val dy = pos[3 * a + 1] - pos[3 * b + 1]
+                val dz = pos[3 * a + 2] - pos[3 * b + 2]
+                return dx * dx + dy * dy + dz * dz >= limit
+            }
+            var t = 0
+            while (t + 2 < ix.size) {
+                val a = ix[t]; val b = ix[t + 1]; val c = ix[t + 2]
+                if (far(a, b) || far(b, c) || far(a, c)) { mark[a] = true; mark[b] = true; mark[c] = true }
+                t += 3
+            }
+        }
+        return seen
+    }
+
+    /**
      * Where the figure's feet are, as an x: the middle of what lies within [reach] (a share of its height) of
      * its lowest point, given its [bounds] (see [bounds]) in the current pose.
      */
     fun footX(bounds: FloatArray, reach: Float = 0.04f): Float {
         val limit = bounds[1] + (bounds[4] - bounds[1]) * reach
-        val used = BooleanArray(model.vertexSets.size)
-        for (p in model.primitives) used[p.vertices] = true
+        val seen = seen()
         var sum = 0.0
         var n = 0
         for ((v, pos) in positions.withIndex()) {
-            if (!used[v]) continue
-            for (i in 0 until pos.size / 3) if (pos[3 * i + 1] <= limit) { sum += pos[3 * i]; n++ }
+            val mark = seen[v]
+            for (i in 0 until pos.size / 3) if (mark[i] && pos[3 * i + 1] <= limit) { sum += pos[3 * i]; n++ }
         }
         return if (n > 0) (sum / n).toFloat() else (bounds[0] + bounds[3]) / 2f
     }
 
-    /** Fills [out] with minX, minY, minZ, maxX, maxY, maxZ of everything drawn, in the current pose. */
+    /** Fills [out] with minX, minY, minZ, maxX, maxY, maxZ of everything drawn that can be seen, in the current pose. */
     fun bounds(out: FloatArray) {
         out[0] = Float.MAX_VALUE; out[1] = Float.MAX_VALUE; out[2] = Float.MAX_VALUE
         out[3] = -Float.MAX_VALUE; out[4] = -Float.MAX_VALUE; out[5] = -Float.MAX_VALUE
-        val used = BooleanArray(model.vertexSets.size)
-        for (p in model.primitives) used[p.vertices] = true
+        val seen = seen()
         for ((v, pos) in positions.withIndex()) {
-            if (!used[v]) continue
-            for (i in 0 until pos.size / 3) for (a in 0..2) {
-                out[a] = min(out[a], pos[3 * i + a])
-                out[3 + a] = max(out[3 + a], pos[3 * i + a])
+            val mark = seen[v]
+            for (i in 0 until pos.size / 3) {
+                if (!mark[i]) continue
+                for (a in 0..2) {
+                    out[a] = min(out[a], pos[3 * i + a])
+                    out[3 + a] = max(out[3 + a], pos[3 * i + a])
+                }
             }
         }
         if (out[0] > out[3]) for (i in 0..5) out[i] = 0f
+    }
+
+    private companion object {
+        /** The shortest edge, in metres, that makes a triangle count as seen (see [seen]). */
+        const val MIN_EDGE = 0.0015f
     }
 }
 
@@ -773,11 +809,10 @@ internal object AvatarCamera {
         val cy = (bounds[1] + bounds[4]) / 2f
         val cz = (bounds[2] + bounds[5]) / 2f
         val height = max(bounds[4] - bounds[1], 0.01f)
-        val width = max(bounds[3] - bounds[0], 0.01f)
         val depth = max(bounds[5] - bounds[2], 0.01f)
         val half = tan(FOV / 2f)
         val a = max(aspect, 0.05f)
-        val dist = max(height * 0.5f * 1.08f / half, width * 0.5f * 1.15f / (half * a)) + depth * 0.5f
+        val dist = distance(bounds, aspect)
         val near = max(dist - depth * 1.5f - height, dist * 0.05f)
         val far = dist + depth * 1.5f + height
         val f = 1f / half
@@ -793,6 +828,23 @@ internal object AvatarCamera {
         view[14] = -(-s * cx + c * cz) - dist
         matMultiply(proj, 0, view, 0, out, 0)
     }
+
+    /** How far the camera stands from the middle of [bounds] to frame them in a view [aspect] wide to tall. */
+    private fun distance(bounds: FloatArray, aspect: Float): Float {
+        val height = max(bounds[4] - bounds[1], 0.01f)
+        val width = max(bounds[3] - bounds[0], 0.01f)
+        val depth = max(bounds[5] - bounds[2], 0.01f)
+        val half = tan(FOV / 2f)
+        val a = max(aspect, 0.05f)
+        return max(height * 0.5f * 1.08f / half, width * 0.5f * 1.15f / (half * a)) + depth * 0.5f
+    }
+
+    /**
+     * How far the picture reaches to each side of the middle of [bounds], in the model's own units, at the depth of
+     * the figure: the left edge is [bounds]'s middle minus this, the right edge plus it. A figure that walks with the
+     * root of its skeleton is out of the picture once its bounds are past either edge.
+     */
+    fun halfWidth(bounds: FloatArray, aspect: Float): Float = distance(bounds, aspect) * tan(FOV / 2f) * max(aspect, 0.05f)
 
     /**
      * Where a figure with [standing] bounds (see [AvatarRig.bounds]) has its head and feet in a view

@@ -16,13 +16,19 @@ the game sheet, profiles, content, controls, drivers, dialogs and the in-game me
 ## What it recreates
 
 - **Channels across the top**, lowercase, with the current one in white and the others in
-  grey: `search · home · social · games · apps · settings`. Search sits left of home, where Bing was;
+  grey (any name goes white while it is hovered, by the selection or a pointer): `search · home · social · games · apps · settings`. Search sits left of home, where Bing was;
   games comes right after home and social, as in the 2012 order. TV, movies and music have no
   counterpart here and are left out.
 - **The 2012 grid**: three tiles high and five wide (2011 had two by four), with a large tile on
   the left of the main channels and square, wide and tall tiles beside it. Laid out on a 1280×720
   reference canvas and scaled, so a 16:9 picture keeps the console's proportions; wider phones get
   a centred picture, portrait lays the same grid on its side.
+- **The next page peeks in**: as on the console, the first column of the next channel's tiles shows at the
+  right edge of every page and the last column of the one before it at the left, so the row of channels reads as
+  one strip. They lie far back: smaller (0.7 of their size) and dim, growing and brightening as the page slides
+  in. A page slides by the width of its tiles, not of the screen, which is what leaves the next one's
+  edge showing; the tiles of a page still trail a little behind it as it slides. The one exception is the search
+  page, which does not peek in at the left of home: it slides the whole way off, so only social shows beside home.
 - **Tiles**: flat green with a white glyph and a lowercase label, or a game's art with its title.
   The selected tile grows to 1.08×, lifts on a shadow, gets a white frame, a quick flash and a
   sheen in its corner. The player on the social page has no tile: the selection lifts the avatar itself (below).
@@ -49,11 +55,19 @@ the game sheet, profiles, content, controls, drivers, dialogs and the in-game me
   green light cross a dark screen, meet in a line and the app's mark rises out of the glow before
   the tiles fly in. Any button or a tap skips it.
 - **Sign in or out**: when the startup ends (once per app start, and when the experience is turned on) the
-  console's sign-in page opens, set out as it was: **sign in or out** and **Choose your profile** at the top right
+  console's sign-in page opens, with no sight of the dashboard in between (the startup fades out onto the page's
+  floor, and the profiles are read while it plays), set out as it was: **sign in or out** and **Choose your profile** at the top right
   over a dark studio floor, and the profiles standing in a row on it, each as its own avatar (the plain figure for a
   profile that has none) with its picture, whether it is signed in and its name written to the right of it. The one
   selected floats, its writing rising with it; on a landscape screen the next profile stands half out of view at the
-  right edge. Landscape shows three profiles in full and portrait two; with more, the row slides with the
+  right edge. The avatars use only a few of the console's animations here: the one selected does **Zing!** and ends
+  floating, its last frame held for as long as it stays selected; the others are asleep (**Zzzzzzzzzz**, going
+  round), and the one the selection leaves does **Boing!**, dropping out of its float (quickened, and cut as it lands), and
+  is asleep again in about a second (one that was never selected just falls asleep); and the one chosen does **Check me out!** before the
+  page goes on, quickened and as far as its pose with the arms out (a bit under 3 s of the console's 6.7), the pad and
+  the taps waiting until it is done (an avatar file without one of these
+  animations does not do it: the sleepers stand, a selected one lives its usual life, a chosen one goes straight on).
+  The nap belongs to this page only: on the social page the avatar never dozes off. Landscape shows three profiles in full and portrait two; with more, the row slides with the
   selection and an arrow shows at the left once it has moved. A (or a tap on the one selected) signs that profile in
   as player 1 and goes on; B (or Back) keeps who is signed in. A profile with no avatar of its own is asked first, in a
   sheet: **Import avatar** (choose the .glb file), **Continue** (sign in with the plain figure) or **How to get an
@@ -97,7 +111,7 @@ the game sheet, profiles, content, controls, drivers, dialogs and the in-game me
 | --- | --- |
 | search | A dark search bar across the whole width, as Bing's was (name or Title ID); the matching games under it once you type. Its keyboard follows the console's: the text on top, a–z with the numbers beside them, Cursor (LB, with an arrow) / Symbols (LT) / Caps (L3) and Cursor (RB) / Accents (RT) / Done down the sides, each with its button drawn as on the console, Backspace and Space at the foot; X backspace, Y space, LB / RB move the cursor, LT symbols, RT accents, L3 caps, Start done, B closes |
 | home | Continue (plays the last game you played), my pins, recent, the game you were playing big in the middle, and five more games or the app's own tiles |
-| social | Three tiles down the left: who plays (profiles, sign in/switch/create), phone as controller, controls (which holds the controller test and the key mapping); the player's name and line at the top left of the stage, the nine games played last under them, the avatar standing on the floor in front (selected, it floats: A opens the profiles, X the avatar's settings). Time played is in the player's line; the controller test, touch controls and most played game are on the apps and games channels |
+| social | Three tiles down the left: who plays (profiles, sign in/switch/create), phone as controller, controls (which holds the controller test and the key mapping); the player's name and line at the top left of the stage, the nine games played last under them, the avatar standing on the floor in front (selected, it floats: A opens the profiles, X the avatar's settings). Time played is in the player's line, and is that player's own (it is kept per profile, from the runs that recorded who was signed in; a run from before that was recorded counts for no one, and what was played last, the recents, stays the library's); the controller test, touch controls and most played game are on the apps and games channels |
 | games | As the 2012 games page was laid out: three green tiles down the left (my games & apps, pins, search games); two columns of bigger tiles beside them, a column and a half wide and a row and a half tall (your most played game, then three more of yours); and three lighter tiles down the right (two more games as lines of a list, with their small cover, and recent). A short library leaves install content, updates & DLC and game folders in the big slots, and controller test and phone as controller in the right ones. A collection is chosen under show me in my games & apps |
 | apps | Updates & DLC, install content, GPU drivers, controls, touch controls, diagnostics, compare runs, user data, app updates, about, game folders, phone as controller, controller test |
 | settings | System (Settings), preferences (Interface), profile, language, data & backup, game folders, GPU drivers, **standard interface** (turns the experience off), about, sounds on/off, app updates, controls, **turn off** (closes the app, as the console's tile switched it off) |
@@ -195,13 +209,29 @@ Windows; they are written anew for Android, with none of DashX360's code or artw
   Animations on, bring the file to the device (it must be under 40 MB) and import it. **How to get an avatar** (on
   the Edit profile page, in this row, and in the sign-in page's sheet) lists those steps and opens the site. It greets once when the page opens,
   then loops its standing-around animation, and every few rounds of that loop (a short stand at first, then a longer one)
-  does a gesture from the file, as the console's avatars do: a look round, a stretch, a yawn, a check of its bling, a
-  sigh, or a nap that ends with it waking with a start. Every one comes up before any repeats, never the same one
-  twice running, and each blends in and out of standing. They are picked by the names the console gave them, so a
+  does a gesture from the file, as the console's avatars do: a look round, a stretch, a yawn, a check of its bling, or a
+  sigh. Accessories (glasses, hats, hair) are part of the model and move with it. An avatar that carries a **prop** (exported with its own skeleton, and a "Prop: …" animation in which the avatar acts with it) has the prop folded away while it stands; the prop shows during that animation, which is the first gesture it does and then comes round with the others, and the picture is framed to take it in. For the prop to be folded away like that, the avatar has to be exported with Props pressed to Leave out and then to On its own again in 360sona's export options (the how-to says so); otherwise the prop floats beside the avatar while it stands. Every one comes up before any repeats, never the same one
+  twice running, and each blends in and out of standing. On the home page the avatar is a visitor (below). They are picked by the names the console gave them, so a
   file without those animations just stands; the cheering ones (Applause, Hooray!, and the rest) are not used. It is drawn once for every refresh of the screen, on the same frame tick as
   the page (120 a second on a 120 Hz screen), so it moves as smoothly as the page round it. The avatar is what the selection lands on: selected, it lifts off
   the floor and hovers with a slow bob, its shadow tightening under it (the plain figure does the same);
-  a touch only selects it first, A opens the profiles and X this setting. Any rigged glTF binary works the same way, so the feature does not
+  a touch only selects it first, A opens the profiles and X this setting.
+  **On the home page** the avatar is not standing there when the page opens: once the dashboard is up it fades in
+  (a little over half a second, starting when its first picture is on the screen) near the right edge, beside the
+  social tiles peeking in, waves (**Hello there!**, played 1.6 times as fast as the file has it) and, as soon as
+  the wave is done, plays **Exit stage right** and runs off the edge of the screen. It does not come back to the home
+  page until the dashboard is opened again. The same moment, out of sight on the social page, the avatar plays
+  **Enter stage left**: it runs in from that page's left edge and ends standing where it stands there, then carries on
+  as above. It always runs in front of the tiles, a selected one (which is lifted above the rest) too. A player who
+  goes to the social page while it is still running in finds it on its way, not starting over; one who goes later
+  finds it standing. If the player gets to the social page before the visitor has left, the
+  avatar runs in as they arrive; if the file has no entrance it fades in where it stands. Signing in as a different
+  player starts them at the home page, as the app starting does, and the visit and the entrance happen again for them; the page is
+  put back to home behind the studio floor the moment the profile is chosen, so the page the player came from is not seen for a
+  moment as the profile page fades. Whether the social figure runs in is read afresh from the session (a page that was
+  set up again for the last player does not keep that answer), and is held once the figure is on stage, so the new player's
+  entrance is never skipped, however quickly they come to the page. The visit and the entrance are made once per sign-in: a settings screen or a game opened from the dashboard and closed again brings it back as it was, with nobody waving and the figure already standing, until a different profile is signed in (or the experience is turned off and on). A file without an exit
+  keeps its visitor on the home page. Any rigged glTF binary works the same way, so the feature does not
   depend on that site. Only a file the player chose is ever used; nothing is bundled.
 - **Backup** (Settings → Interface): **Export** saves the startup video, sounds, tile pictures and
   names, background, avatar and the experience's settings (not whether it is on) to one .zip; **Import**
@@ -286,7 +316,8 @@ player (`X360SocialStage`; the hover's numbers are in `X360Hover`, tested in `X3
 `X360AvatarTest`) and `X360AvatarView` (a transparent `TextureView` with its own EGL/GLES 3 thread that draws it
 unlit, since the file has its lighting baked into its textures; a few figures are kept, so the picker's row and the
 social page share what they have read). `X360Stand` is where a figure stands and hovers (the social page and the
-picker both use it), `X360ProfilePicker` the sign-in page, `X360Players` what it decides apart from drawing (how many
+picker both use it), `X360Cast` the avatar's visit to the home page and where the stage's state is kept (what is
+settled on which page, whether the visitor has come and gone, whether the social entrance has been played), `X360ProfilePicker` the sign-in page, `X360Players` what it decides apart from drawing (how many
 profiles are in view, where the selection goes, the file name of a profile's avatar; tested in `X360PlayersTest`) and
 `X360SignedIn` reads who is signed in for the screens that have no library view model.
 `AppNavHost` swaps it in for the library and adds `settings/{section}`.

@@ -7,6 +7,8 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -39,6 +41,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +53,8 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -59,12 +64,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -347,7 +355,10 @@ fun XdSearchField(
     }
 }
 
-/** A one-line text input (config values, names); [mono] for paths and arguments. */
+/**
+ * A one-line text input (config values, names); [mono] for paths and arguments. With [keyboardOnFocus] off, a
+ * controller that lands on it only selects it, and A (or a tap) brings the keyboard up (see [XdTextInputConfirm]).
+ */
 @Composable
 fun XdTextInput(
     value: String,
@@ -357,7 +368,12 @@ fun XdTextInput(
     mono: Boolean = true,
     enabled: Boolean = true,
     width: Dp = 200.dp,
+    keyboardOnFocus: Boolean = true,
 ) {
+    if (!keyboardOnFocus) {
+        XdTextInputConfirm(value, onValueChange, modifier, placeholder, mono, enabled, width)
+        return
+    }
     val c = Xd.colors
     var focused by remember { mutableStateOf(false) }
     val shape = xdRound(10.dp)
@@ -383,6 +399,97 @@ fun XdTextInput(
 }
 
 /**
+ * [XdTextInput] for a controller, where landing on the box with the D-pad must not throw the keyboard up: the box is
+ * only selected (outlined) until A is pressed or it is tapped, and then the field takes focus and the keyboard comes
+ * up. B puts the keyboard away and leaves the box selected; up and down leave it for the next control, as
+ * [controllerLeaves] does. Until then the box shows the text and not the field, so there is nothing in it that
+ * could ask for the keyboard.
+ */
+@Composable
+private fun XdTextInputConfirm(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier,
+    placeholder: String,
+    mono: Boolean,
+    enabled: Boolean,
+    width: Dp,
+) {
+    val c = Xd.colors
+    val keyboard = LocalSoftwareKeyboardController.current
+    var focused by remember { mutableStateOf(false) }
+    // Whether the field itself is in use; until then the box only shows the text.
+    var editing by remember { mutableStateOf(false) }
+    val box = remember { FocusRequester() }
+    val field = remember { FocusRequester() }
+    // Whether the key-down of a confirm press was taken here, so its key-up is too.
+    val held = remember { BooleanArray(1) }
+    val shape = xdRound(10.dp)
+    val style = if (mono) XdText.mono.copy(fontSize = 13.sp) else XdText.body
+    Box(
+        modifier
+            .widthIn(max = width)
+            .height(34.dp)
+            .focusRequester(box)
+            .onFocusChanged { focused = it.hasFocus }
+            .focusable(enabled)
+            .onKeyEvent { e ->
+                val native = e.nativeKeyEvent
+                val confirm = native.keyCode == KeyEvent.KEYCODE_BUTTON_A || e.key == Key.DirectionCenter ||
+                    e.key == Key.Enter || e.key == Key.NumPadEnter
+                when {
+                    !enabled || !confirm -> false
+                    e.type == KeyEventType.KeyUp -> held[0].also { held[0] = false }
+                    editing -> false
+                    else -> {
+                        held[0] = true
+                        editing = true
+                        true
+                    }
+                }
+            }
+            .pointerInput(enabled) { detectTapGestures { if (enabled) editing = true } }
+            .semantics { onClick { if (enabled) editing = true; true } }
+            .clip(shape)
+            .background(c.s3)
+            .then(if (focused) Modifier.border(1.5.dp, c.acc, shape) else Modifier)
+            .padding(horizontal = 11.dp)
+            .alpha(if (enabled) 1f else 0.4f),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (editing) {
+            // Set once the field has had focus, so that losing it (up, down, tapping elsewhere) ends the editing.
+            var gained by remember { mutableStateOf(false) }
+            if (value.isEmpty()) Text(placeholder, style = style, color = c.fg3, maxLines = 1)
+            BasicTextField(
+                value = value, onValueChange = onValueChange, singleLine = true, enabled = enabled,
+                textStyle = style.copy(color = c.fg), cursorBrush = SolidColor(c.acc),
+                modifier = Modifier.fillMaxWidth()
+                    .focusRequester(field)
+                    .onFocusChanged {
+                        if (it.isFocused) {
+                            gained = true
+                        } else if (gained) {
+                            editing = false
+                        }
+                    }
+                    .controllerLeaves(onBack = {
+                        keyboard?.hide()
+                        runCatching { box.requestFocus() }
+                        editing = false
+                    }) { value.isEmpty() },
+            )
+            LaunchedEffect(Unit) { runCatching { field.requestFocus() } }
+        } else {
+            Text(
+                value.ifEmpty { placeholder }, style = style, color = if (value.isEmpty()) c.fg3 else c.fg,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
  * For a text field: a controller that lands in it can always get out. Compose lets the D-pad out
  * of a text field only when its keys come from a D-pad device, and most controllers' D-pads are a
  * hat axis whose keys come from the joystick: the field kept them as cursor moves, and the focus
@@ -391,9 +498,10 @@ fun XdTextInput(
  * arrows, the on-screen keyboard's too, still move the cursor. A controller's B (the Back
  * [xendroid.compose.MainActivity] turns it into, or the pad's own Back) leaves the field too,
  * closing the keyboard, where it used to leave the screen, or the app from the library; the
- * phone's own Back is left alone. A (the D-pad's centre) shows the keyboard again.
+ * phone's own Back is left alone. A (the D-pad's centre) shows the keyboard again. A field that is
+ * only entered on a press of A (see [XdTextInputConfirm]) says in [onBack] what its B does instead.
  */
-fun Modifier.controllerLeaves(singleLine: Boolean = true, isEmpty: () -> Boolean): Modifier = composed {
+fun Modifier.controllerLeaves(singleLine: Boolean = true, onBack: (() -> Unit)? = null, isEmpty: () -> Boolean): Modifier = composed {
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     onPreviewKeyEvent { e ->
@@ -409,8 +517,12 @@ fun Modifier.controllerLeaves(singleLine: Boolean = true, isEmpty: () -> Boolean
             back -> {
                 // Taken on release, as Back is, with its press kept from what is behind.
                 if (e.type == KeyEventType.KeyUp && !native.isCanceled) {
-                    keyboard?.hide()
-                    if (!focus.moveFocus(FocusDirection.Down) && !focus.moveFocus(FocusDirection.Up)) focus.clearFocus()
+                    if (onBack != null) {
+                        onBack()
+                    } else {
+                        keyboard?.hide()
+                        if (!focus.moveFocus(FocusDirection.Down) && !focus.moveFocus(FocusDirection.Up)) focus.clearFocus()
+                    }
                 }
                 true
             }

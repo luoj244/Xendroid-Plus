@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import xendroid.compose.R
 import xendroid.compose.gamepad.NavRepeat
@@ -98,7 +99,14 @@ private const val TEXT_GAP = 88f
 /** How far the writing rises with the avatar when it is selected, in canvas units. */
 private const val TEXT_RISE = 22f
 
-/** The page, over the dashboard: [players] is null while they are being read. */
+/** How long the chosen avatar holds the last frame of its "Check me out!" before the page goes on, in milliseconds. */
+private const val CHEER_EXTRA_MS = 150L
+
+/**
+ * The page, over the dashboard: [players] is null while they are being read. With [holdFloor], the page follows the
+ * startup (which has [X360PickerBackdrop] under it, so the dashboard is never seen between the two): its floor is
+ * there whole from the first frame, and only the writing and the avatars fade in.
+ */
 @Composable
 internal fun X360ProfilePicker(
     players: List<GameLibraryViewModel.ActivePlayer>?,
@@ -106,8 +114,11 @@ internal fun X360ProfilePicker(
     activeXuid: String?,
     /** Signs [xuid] in, once the page has faded away. */
     onSignIn: (xuid: String) -> Unit,
+    /** [xuid] is chosen: the page is about to fade away, and what is under it should be ready for what follows. */
+    onChoose: (xuid: String) -> Unit = {},
     /** Keeps who is signed in, once the page has faded away. */
     onBack: () -> Unit,
+    holdFloor: Boolean = false,
 ) {
     val sound = LocalX360Sound.current
     val context = LocalContext.current
@@ -119,6 +130,8 @@ internal fun X360ProfilePicker(
     var selected by remember(players) { mutableIntStateOf(X360Players.startAt(list.map { it.xuid }, activeXuid)) }
     var start by remember(players) { mutableIntStateOf(0) }
     var leaving by remember { mutableStateOf(false) }
+    // The profile just chosen, whose avatar is doing its "Check me out!": nothing else is taken until it has played out.
+    var cheering by remember { mutableStateOf<String?>(null) }
     // The profile chosen while it has no avatar: asked whether to import one before it is signed in.
     var ask by remember { mutableStateOf<AvatarAsk?>(null) }
 
@@ -129,9 +142,10 @@ internal fun X360ProfilePicker(
     // The question over the page is a window of its own: when it closes the page takes the keys back.
     LaunchedEffect(ask == null) { if (ask == null) runCatching { focus.requestFocus() } }
 
-    fun leave(then: () -> Unit) {
+    fun leave(before: () -> Unit = {}, then: () -> Unit) {
         if (leaving) return
         leaving = true
+        before()
         scope.launch {
             show.animateTo(0f, tween(200))
             then()
@@ -139,19 +153,21 @@ internal fun X360ProfilePicker(
     }
 
     fun move(dir: Int) {
+        if (cheering != null) return
         val to = X360Players.step(selected, dir, list.size)
         if (to == selected) sound(X360Sound.EDGE) else { sound(X360Sound.MOVE); selected = to }
     }
 
     fun signIn(xuid: String) {
-        if (leaving) return
+        if (leaving || cheering != null) return
         sound(X360Sound.SELECT)
-        leave { onSignIn(xuid) }
+        // The chosen avatar shows off first (an avatar with no such animation goes straight on).
+        if (X360AvatarStore.cheerSeconds(context, xuid) > 0f) cheering = xuid else leave({ onChoose(xuid) }) { onSignIn(xuid) }
     }
 
     fun choose(i: Int) {
         val p = list.getOrNull(i) ?: return
-        if (leaving || ask != null) return
+        if (leaving || cheering != null || ask != null) return
         // A profile with no avatar of its own is offered one first: import a file, or go on with the plain figure.
         if (X360Custom.avatar(context, p.xuid) == null) {
             sound(X360Sound.OPEN)
@@ -162,17 +178,23 @@ internal fun X360ProfilePicker(
     }
 
     fun back() {
-        if (leaving) return
+        if (leaving || cheering != null) return
         sound(X360Sound.BACK)
-        leave(onBack)
+        leave(then = onBack)
     }
 
     BackHandler(enabled = !leaving) { back() }
 
+    // Once the chosen avatar has played out its animation (and held its last frame a moment) the page goes on.
+    LaunchedEffect(cheering) {
+        val xuid = cheering ?: return@LaunchedEffect
+        delay((X360AvatarStore.cheerSeconds(context, xuid) * 1000f).toLong() + CHEER_EXTRA_MS)
+        leave({ onChoose(xuid) }) { onSignIn(xuid) }
+    }
+
     Box(
         Modifier
             .fillMaxSize()
-            .graphicsLayer { alpha = show.value }
             .focusRequester(focus)
             .onPreviewKeyEvent { e ->
                 val code = e.nativeKeyEvent.keyCode
@@ -180,7 +202,7 @@ internal fun X360ProfilePicker(
                 if (code == AndroidKeyEvent.KEYCODE_BACK || code == AndroidKeyEvent.KEYCODE_VOLUME_UP ||
                     code == AndroidKeyEvent.KEYCODE_VOLUME_DOWN || code == AndroidKeyEvent.KEYCODE_VOLUME_MUTE ||
                     code == AndroidKeyEvent.KEYCODE_POWER) return@onPreviewKeyEvent false
-                if (leaving || list.isEmpty()) return@onPreviewKeyEvent true
+                if (leaving || cheering != null || list.isEmpty()) return@onPreviewKeyEvent true
                 val dir = when (code) {
                     AndroidKeyEvent.KEYCODE_DPAD_LEFT -> -1
                     AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> 1
@@ -206,9 +228,13 @@ internal fun X360ProfilePicker(
             .focusable(),
     ) {
         // The console's dark studio floor; a picture of the player's own (already darkened) keeps its place under it.
-        val onPicture = remember(X360Custom.revision) { X360Custom.background(context) != null }
-        if (onPicture) X360Background() else PickerFloor()
-        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (holdFloor && !leaving) 1f else show.value }) { X360PickerBackdrop() }
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = show.value }
+                .windowInsetsPadding(WindowInsets.displayCutout),
+        ) {
             val m = remember(maxWidth, maxHeight) { X360Metrics.of(maxWidth, maxHeight) }
             val text = X360Colors.text
             val shade = Shadow(Color.Black.copy(alpha = 0.45f), Offset(0f, 1.5f), 4f)
@@ -255,6 +281,12 @@ internal fun X360ProfilePicker(
                             m = m,
                             player = p,
                             focused = i == selected,
+                            // The one selected zings and floats (and shows off when chosen); the others sleep.
+                            mood = when {
+                                i != selected -> AvatarMood.ASLEEP
+                                cheering == p.xuid -> AvatarMood.CHEERING
+                                else -> AvatarMood.SELECTED
+                            },
                             signedIn = p.xuid.equals(activeXuid, ignoreCase = true),
                             centre = centre0 + k * pitch,
                             pitch = pitch,
@@ -262,7 +294,7 @@ internal fun X360ProfilePicker(
                             headY = headY,
                             feetY = feetY,
                             shade = shade,
-                            onTap = { if (i == selected) choose(i) else { sound(X360Sound.MOVE); selected = i } },
+                            onTap = { if (cheering == null) { if (i == selected) choose(i) else { sound(X360Sound.MOVE); selected = i } } },
                         )
                     }
                 }
@@ -303,6 +335,17 @@ internal fun X360ProfilePicker(
 
 /** A profile with no avatar that was chosen, waiting for the answer. */
 private class AvatarAsk(val xuid: String, val name: String)
+
+/**
+ * What the page stands on, alone: the console's dark floor, or the player's own picture. It holds the screen between
+ * the startup and the page, so the dashboard does not show for a moment in between.
+ */
+@Composable
+internal fun X360PickerBackdrop() {
+    val context = LocalContext.current
+    val onPicture = remember(X360Custom.revision) { X360Custom.background(context) != null }
+    if (onPicture) X360Background() else PickerFloor()
+}
 
 /**
  * The floor of the console's sign-in page: near black at the top, lightening to a pale grey at the floor line the
@@ -350,6 +393,8 @@ private fun ProfileSlot(
     m: X360Metrics,
     player: GameLibraryViewModel.ActivePlayer,
     focused: Boolean,
+    /** What the avatar is doing: asleep, selected (zing, then floating) or chosen (check me out). */
+    mood: AvatarMood,
     signedIn: Boolean,
     /** Where the avatar stands across the page, in canvas units. */
     centre: Float,
@@ -398,7 +443,7 @@ private fun ProfileSlot(
                 }
             }
         }
-        X360StandingAvatar(player.xuid, m.px(AVATAR_LEFT), m.px(headY), m.px(feetY), hover)
+        X360StandingAvatar(player.xuid, m.px(AVATAR_LEFT), m.px(headY), m.px(feetY), hover, mood)
 
         // To the right of the avatar, level with its chest: the picture, the state, the name.
         Column(
