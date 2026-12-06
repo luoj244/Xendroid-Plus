@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -257,17 +258,61 @@ fun XdSheetOption(
     control: (@Composable () -> Unit)? = null,
 ) {
     val c = Xd.colors
-    Row(
+    Box(
         modifier.fillMaxWidth()
             .then(if (XdSkin.x360) Modifier.shadow(2.dp, androidx.compose.ui.graphics.RectangleShape) else Modifier)
             .clip(xdRound(12.dp)).background(c.s1).padding(horizontal = 12.dp, vertical = if (XdSkin.x360) 6.dp else 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = XdText.label, color = c.fg)
-            if (subtitle != null) Text(subtitle, style = XdText.small, color = c.fg3)
+        SheetOptionLayout(
+            text = {
+                Column {
+                    Text(title, style = XdText.label, color = c.fg)
+                    if (subtitle != null) Text(subtitle, style = XdText.small, color = c.fg3)
+                }
+            },
+            control = control,
+        )
+    }
+}
+
+/** The least width the words of an option keep beside its control; below it the control goes under them. */
+private val OptionTextMin = 140.dp
+
+/**
+ * An option's words with its control at the end; a control too wide to leave the words room (three
+ * buttons, a long set of choices) goes under them, at the end, rather than squeezing the title into a
+ * column of single letters.
+ */
+@Composable
+private fun SheetOptionLayout(text: @Composable () -> Unit, control: (@Composable () -> Unit)?) {
+    androidx.compose.ui.layout.Layout(content = {
+        Box { text() }
+        if (control != null) Box { control() }
+    }) { measurables, constraints ->
+        val gap = 14.dp.roundToPx()
+        val stackGap = 8.dp.roundToPx()
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val controlBox = measurables.getOrNull(1)?.measure(loose)
+        val bounded = constraints.hasBoundedWidth
+        val beside = controlBox == null || !bounded || constraints.maxWidth - controlBox.width - gap >= OptionTextMin.roundToPx()
+        if (beside) {
+            val room = if (bounded) (constraints.maxWidth - (controlBox?.width ?: 0) - (if (controlBox != null) gap else 0)).coerceAtLeast(0) else Constraints.Infinity
+            val words = measurables[0].measure(loose.copy(maxWidth = room))
+            val height = maxOf(words.height, controlBox?.height ?: 0)
+            val width = if (bounded) constraints.maxWidth else words.width + (controlBox?.let { it.width + gap } ?: 0)
+            layout(width, height) {
+                words.placeRelative(0, (height - words.height) / 2)
+                controlBox?.placeRelative(width - controlBox.width, (height - controlBox.height) / 2)
+            }
+        } else {
+            val words = measurables[0].measure(loose)
+            val box = controlBox!!
+            val width = constraints.maxWidth
+            layout(width, words.height + stackGap + box.height) {
+                words.placeRelative(0, 0)
+                box.placeRelative(width - box.width, words.height + stackGap)
+            }
         }
-        control?.invoke()
     }
 }
 

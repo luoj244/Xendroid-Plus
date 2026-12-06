@@ -66,6 +66,8 @@ import xendroid.compose.ui.x360.GuideCorner
 import xendroid.compose.ui.x360.GuideHint
 import xendroid.compose.ui.x360.GuidePaper
 import xendroid.compose.ui.x360.GuideSpine
+import xendroid.compose.ui.x360.LocalX360Sound
+import xendroid.compose.ui.x360.X360Sound
 import xendroid.compose.ui.x360.GuideVerticalText
 import xendroid.compose.ui.x360.X360Colors
 import xendroid.compose.ui.x360.X360Gamerpic
@@ -121,6 +123,21 @@ internal fun SaveStatesGuide(
             }
         }
         val deleting = state.confirmDeleteSlot != null && !state.isBusy
+        // The Guide's sounds as the cursor moves from one slot to the next and as the delete question comes and goes (not as the
+        // blade arrives or the slots load in).
+        val sound = LocalX360Sound.current
+        val seen = remember { intArrayOf(-1, 0) }
+        LaunchedEffect(state.selectedSlot, deleting) {
+            val wasSlot = seen[0]
+            val wasDeleting = seen[1] == 1
+            seen[0] = state.selectedSlot
+            seen[1] = if (deleting) 1 else 0
+            when {
+                wasSlot < 0 -> {}
+                deleting != wasDeleting -> sound(if (deleting) X360Sound.SELECT else X360Sound.BACK)
+                wasSlot != state.selectedSlot -> sound(X360Sound.MOVE_SETTINGS)
+            }
+        }
         val heading = if (deleting) stringResource(R.string.savestate_delete_title, slotLabel(state.confirmDeleteSlot ?: 0))
         else stringResource(R.string.savestate_title)
 

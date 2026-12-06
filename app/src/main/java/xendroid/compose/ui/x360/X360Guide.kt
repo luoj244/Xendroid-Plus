@@ -208,7 +208,6 @@ internal fun X360Guide(
     ) {
         val refW = if (m.portrait) 720f else 1280f
         val panelW = if (m.portrait) 680f else 720f
-        val strip = if (m.portrait) 46f else 56f
         val rowH = 46f
         val bodyH = GUIDE_ROWS * rowH + 20f
         val headingOf = { t: X360GuideTab -> if (t.isPlayer) profileName else t.label }
@@ -221,8 +220,8 @@ internal fun X360Guide(
         ) {
             GuideHead(m, rememberClockText(), profileName, profileLine, profilePicture)
             Row(Modifier.fillMaxWidth().height(m.px(bodyH))) {
-                // The tab before this one, its name down the strip as the next one's is.
-                GuideStrip(m, tabs.getOrNull(tab - 1)?.let(headingOf), strip, readsUp = false) { toTab(tab - 1) }
+                // The tabs before this one, each a strip with its name down it.
+                GuideStrips(m, (0 until tab).map { headingOf(tabs[it]) }) { toTab(it) }
                 Row(Modifier.weight(1f).fillMaxHeight().background(GuidePaper)) {
                     Box(Modifier.width(m.px(54f)).fillMaxHeight().background(GuideSpine), contentAlignment = Alignment.TopCenter) {
                         GuideVerticalText(
@@ -256,8 +255,8 @@ internal fun X360Guide(
                         }
                     }
                 }
-                // The tab after it.
-                GuideStrip(m, tabs.getOrNull(tab + 1)?.let(headingOf), strip, readsUp = false) { toTab(tab + 1) }
+                // The tabs after it.
+                GuideStrips(m, ((tab + 1) until tabs.size).map { headingOf(tabs[it]) }) { toTab(tab + 1 + it) }
             }
             GuideLegend(m)
         }
@@ -384,15 +383,39 @@ internal fun GuideRing(diameter: Dp, idle: Color = Color.White.copy(alpha = 0.32
 
 /** A neighbouring tab: a dark strip with its name turned on end, a tap goes to it; empty past the last tab. */
 @Composable
-internal fun GuideStrip(m: X360Metrics, label: String?, width: Float, readsUp: Boolean, onTap: () -> Unit) {
+internal fun GuideStrip(m: X360Metrics, label: String?, width: Float, readsUp: Boolean, fontPx: Float = 21f, onTap: () -> Unit) {
     Box(
         Modifier.width(m.px(width)).fillMaxHeight()
             .background(if (label == null) Brush.verticalGradient(listOf(Color(0xFF2E3231), Color(0xFF2E3231)))
                 else Brush.verticalGradient(listOf(Color(0xFF4E5250), Color(0xFF393D3B))))
+            // A dark line and a faint light one down the left edge: strips side by side read as separate blades.
+            .drawBehind {
+                val line = 1.dp.toPx()
+                drawRect(Color.Black.copy(alpha = 0.4f), Offset.Zero, Size(line, size.height))
+                drawRect(Color.White.copy(alpha = 0.1f), Offset(line, 0f), Size(line, size.height))
+            }
             .pointerInput(label) { detectTapGestures { if (label != null) onTap() } },
         contentAlignment = Alignment.Center,
     ) {
-        if (label != null) GuideVerticalText(label.capitalized(), x360Style(m.px(21f).coerceAtLeast(12.dp), FontWeight.Light), Color.White.copy(alpha = 0.85f), readsUp)
+        if (label != null) GuideVerticalText(label.capitalized(), x360Style(m.px(fontPx).coerceAtLeast(11.dp), FontWeight.Light), Color.White.copy(alpha = 0.85f), readsUp)
+    }
+}
+
+/**
+ * Every tab on one side of the open one as dark strips side by side, in their order (the console shows all of its
+ * blades, not just the next): the first at the outer edge, the nearest to the open one at the inner edge. They share a
+ * set room, so the more there are the narrower each is. A tap goes to that tab ([onTap] gets its place in [labels]).
+ * No tab on this side: nothing is drawn there, and the open blade takes the room.
+ */
+@Composable
+internal fun GuideStrips(m: X360Metrics, labels: List<String>, onTap: (Int) -> Unit) {
+    val base = if (m.portrait) 46f else 56f
+    if (labels.isEmpty()) return
+    val each = (base * 1.6f / labels.size).coerceIn(base * 0.55f, base)
+    Row(Modifier.fillMaxHeight()) {
+        labels.forEachIndexed { i, label ->
+            GuideStrip(m, label, each, readsUp = false, fontPx = minOf(21f, each * 0.66f)) { onTap(i) }
+        }
     }
 }
 

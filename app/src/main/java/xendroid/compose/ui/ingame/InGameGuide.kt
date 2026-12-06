@@ -71,12 +71,14 @@ import xendroid.compose.ui.design.ButtonGlyph
 import xendroid.compose.ui.design.LocalSwapConfirm
 import xendroid.compose.ui.design.XdIcons
 import xendroid.compose.ui.x360.GuidePaper
+import xendroid.compose.ui.x360.LocalX360Sound
+import xendroid.compose.ui.x360.X360Sound
 import xendroid.compose.ui.x360.GuideCorner
 import xendroid.compose.ui.x360.X360Gamerpic
 import xendroid.compose.ui.x360.GuideHint
 import xendroid.compose.ui.x360.GuideRing
 import xendroid.compose.ui.x360.GuideSpine
-import xendroid.compose.ui.x360.GuideStrip
+import xendroid.compose.ui.x360.GuideStrips
 import xendroid.compose.ui.x360.GuideVerticalText
 import xendroid.compose.ui.x360.X360Colors
 import xendroid.compose.ui.x360.X360Ease
@@ -126,13 +128,15 @@ internal fun InGameGuide(
 ) {
     val m = remember(width, height) { X360Metrics.of(width, height) }
     val dialog = state.confirmingQuit || state.logPicker
-    val pages = InGamePage.entries
+    // The Guide's own order, Session in the middle ([InGameMenuState.order]).
+    val pages = state.order()
     val at = pages.indexOf(state.page)
-    // The categories go round (LB / RB wrap), so the strips always name a neighbour.
-    val before = if (dialog) null else pages[(at - 1 + pages.size) % pages.size]
-    val after = if (dialog) null else pages[(at + 1) % pages.size]
-    val beforeLabel = before?.label()
-    val afterLabel = after?.label()
+    // Every other category is a strip, in order: the ones before this one at the left, the ones after it at the right
+    // (LB / RB still go round past either end). A dialog (leaving, the logs) is not a category: no strips.
+    val before = if (dialog) emptyList() else pages.subList(0, at)
+    val after = if (dialog) emptyList() else pages.subList(at + 1, pages.size)
+    val beforeLabels = before.map { it.label() }
+    val afterLabels = after.map { it.label() }
     val heading = when {
         state.confirmingQuit -> stringResource(R.string.menu_exit_question)
         state.logPicker -> stringResource(R.string.menu_logs_title)
@@ -140,12 +144,12 @@ internal fun InGameGuide(
     }
     val refW = if (m.portrait) 720f else 1280f
     val panelW = if (m.portrait) 680f else 720f
-    val strip = if (m.portrait) 46f else 56f
     val rowH = 46f
     val bodyH = GUIDE_ROWS * rowH + 20f
     // The lines ease in (a short rise and fade) each time the category, or the dialog, changes.
     val arrive = remember(state.page, state.confirmingQuit, state.logPicker) { Animatable(0f) }
     LaunchedEffect(state.page, state.confirmingQuit, state.logPicker) { arrive.animateTo(1f, tween(durationMillis = 190, easing = X360Ease)) }
+    GuideSounds(state)
 
     // A tap beside the blade closes it, as the dashboard's Guide does.
     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onAction(InGameAction.RESUME) } }) {
@@ -163,7 +167,7 @@ internal fun InGameGuide(
             GuideHead(m, model)
             GuideStatus(m, model, showFigures = !dialog) { onPage(InGamePage.SESSION) }
             Row(Modifier.fillMaxWidth().height(m.px(bodyH))) {
-                GuideStrip(m, beforeLabel, strip, readsUp = false) { before?.let(onPage) }
+                GuideStrips(m, beforeLabels) { onPage(before[it]) }
                 Row(
                     Modifier.weight(1f).fillMaxHeight().background(GuidePaper)
                         // A slim bar down the right edge when the lines run past the blade.
@@ -201,10 +205,40 @@ internal fun InGameGuide(
                         }
                     }
                 }
-                GuideStrip(m, afterLabel, strip, readsUp = false) { after?.let(onPage) }
+                GuideStrips(m, afterLabels) { onPage(after[it]) }
             }
             GuideFoot(m, controller, dialog, onResume = { onAction(InGameAction.RESUME) }, onQuit = { onAction(InGameAction.QUIT) },
                 onClassic = { onGuide(false) })
+        }
+    }
+}
+
+/** What the Guide sounded last: a move, a turn of the blade or a dialog is what differs from it. */
+private class GuideSeen(var page: InGamePage, var selected: Int, var confirming: Boolean, var logs: Boolean)
+
+/**
+ * The Guide's sounds for moving about it, as the dashboard's Guide makes them: a tick as the cursor
+ * moves, the blades' sound as the category turns (towards the way it turns), select as the leaving
+ * question or the logs open and back as they close. They follow the state, so a finger, a controller
+ * and the keys all sound alike; what a row does when it is chosen sounds in the host, as do the
+ * Guide opening and closing. Silent without the Guide's sounds ([LocalX360Sound]) and with sounds off.
+ */
+@Composable
+private fun GuideSounds(state: InGameMenuState) {
+    val sound = LocalX360Sound.current
+    val seen = remember { arrayOfNulls<GuideSeen>(1) }
+    LaunchedEffect(state.page, state.selected, state.confirmingQuit, state.logPicker) {
+        val was = seen[0]
+        seen[0] = GuideSeen(state.page, state.selected, state.confirmingQuit, state.logPicker)
+        // The first look is the Guide arriving: it has its own sound.
+        if (was == null) return@LaunchedEffect
+        val dialogNow = state.confirmingQuit || state.logPicker
+        val dialogWas = was.confirming || was.logs
+        when {
+            dialogNow && !dialogWas -> sound(X360Sound.SELECT)
+            !dialogNow && dialogWas -> sound(X360Sound.BACK)
+            was.page != state.page -> sound(if (state.swing < 0) X360Sound.CHANNEL_PREV else X360Sound.CHANNEL_NEXT)
+            was.selected != state.selected -> sound(X360Sound.MOVE_SETTINGS)
         }
     }
 }

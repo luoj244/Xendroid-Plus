@@ -245,6 +245,41 @@ internal fun rememberX360SoundPlayer(enabled: Boolean): (X360Sound) -> Boolean {
     return remember(player) { { sound: X360Sound -> on.value && player.play(sound) } }
 }
 
+/** What the in-game Guide plays; the dashboard's other sounds are not loaded for it. */
+private val IN_GAME_GUIDE_SOUNDS = setOf(
+    X360Sound.OPEN, X360Sound.CLOSE, X360Sound.MOVE_SETTINGS, X360Sound.CHANNEL_NEXT, X360Sound.CHANNEL_PREV,
+    X360Sound.SELECT, X360Sound.BACK,
+)
+
+/** A tick of the cursor this soon after another sound is left out: touching a row moves the cursor and chooses it together. */
+private const val CLICK_MASKS_MOVE_MS = 90L
+
+/**
+ * The in-game Guide's sounds, on the game's media stream like the dashboard's. The player is made
+ * only while [active] (the Xbox 360 Experience is on) and its sounds are on, with just the sounds
+ * the Guide plays loaded, and it is there from the start of the game so the first opening is heard.
+ */
+@Composable
+internal fun rememberInGameGuideSound(active: Boolean): (X360Sound) -> Boolean {
+    val context = LocalContext.current
+    val live = active && rememberX360Sounds()
+    val player = remember(live, X360Custom.revision) { if (live) X360SoundPlayer(context.applicationContext) else null }
+    DisposableEffect(player) { onDispose { player?.release() } }
+    LaunchedEffect(player) { player?.load(IN_GAME_GUIDE_SOUNDS) }
+    return remember(player) {
+        val lastClick = LongArray(1)
+        val play: (X360Sound) -> Boolean = play@{ sound ->
+            if (player == null) return@play false
+            val now = SystemClock.uptimeMillis()
+            if (sound == X360Sound.MOVE_SETTINGS && now - lastClick[0] < CLICK_MASKS_MOVE_MS) return@play false
+            val played = player.play(sound)
+            if (played && sound != X360Sound.MOVE_SETTINGS) lastClick[0] = now
+            played
+        }
+        play
+    }
+}
+
 /** A screen taking focus as it opens is not a move: this long after it opens, none sounds. */
 private const val OPEN_QUIET_MS = 600L
 

@@ -10,6 +10,14 @@ import xendroid.compose.R
  */
 enum class InGamePage { GRAPHICS, SYSTEM, HUD, CONTROLS, SESSION }
 
+/**
+ * The Xbox 360 Experience's Guide lays the same categories out with Session in the middle, where
+ * the Guide always opens: a blade or two either side of it, as the console's Guide has its Home
+ * blade in the middle. The side bar keeps [InGamePage]'s order.
+ */
+val guideOrder: List<InGamePage> =
+    listOf(InGamePage.GRAPHICS, InGamePage.SYSTEM, InGamePage.SESSION, InGamePage.HUD, InGamePage.CONTROLS)
+
 /** How a row reads, and what a controller's ←→ and A do on it. */
 enum class RowKind {
     /** A few choices side by side (pills): ←→ the one beside, A the next. */
@@ -203,7 +211,12 @@ data class InGameMenuState(
     val chip: Int = 0,
     /** The Xbox 360 Experience's menu drawn as the console's Guide (the toggle under the categories, or Y) and not as the side bar. */
     val guide: Boolean = false,
+    /** Which way the category last changed along [order]: -1 towards its start, 1 towards its end (the Guide's blade sound). */
+    val swing: Int = 0,
 ) {
+    /** The categories as laid out: the side bar's order, or the Guide's with Session in the middle. */
+    fun order(): List<InGamePage> = if (guide) guideOrder else InGamePage.entries
+
     /** The category's options as shown, what hardware navigation moves through: the common ones in
      *  their groups, then [InGameAction.MORE_OPTIONS] when the category has advanced ones, then
      *  those (still in their groups) when open. */
@@ -236,15 +249,25 @@ data class InGameMenuState(
     val action: InGameAction?
         get() = if (confirmingQuit || logPicker) null else actions().getOrNull(selected)
 
-    fun show(pause: Boolean): InGameMenuState =
-        copy(open = true, confirmingQuit = false, logPicker = false, pausedByMenu = pause)
+    /** Opens the menu; the Guide always opens on Session, whichever category it was left at. */
+    fun show(pause: Boolean): InGameMenuState {
+        val opened = copy(open = true, confirmingQuit = false, logPicker = false, pausedByMenu = pause, swing = 0)
+        return if (guide && page != InGamePage.SESSION) opened.copy(page = InGamePage.SESSION, chip = 0) else opened
+    }
 
     fun hide(): InGameMenuState = copy(open = false, confirmingQuit = false, logPicker = false, pausedByMenu = false)
 
     fun changePage(delta: Int): InGameMenuState {
         if (confirmingQuit || logPicker) return this
-        val pages = InGamePage.entries
-        return copy(page = pages[(page.ordinal + delta + pages.size) % pages.size], chip = 0)
+        val pages = order()
+        val at = pages.indexOf(page).coerceAtLeast(0)
+        return copy(page = pages[(at + delta + pages.size) % pages.size], chip = 0, swing = if (delta < 0) -1 else 1)
+    }
+
+    /** A category chosen by touch (a blade, the kept changes in the head), noting which way along [order] it lies. */
+    fun goTo(target: InGamePage): InGameMenuState {
+        val pages = order()
+        return copy(page = target, chip = 0, swing = if (pages.indexOf(target) < pages.indexOf(page)) -1 else 1)
     }
 
     fun select(index: Int): InGameMenuState {
