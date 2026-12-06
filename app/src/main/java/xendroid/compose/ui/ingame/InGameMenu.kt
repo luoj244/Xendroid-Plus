@@ -358,14 +358,14 @@ fun InGameMenu(
 // The Xbox 360 Experience's in-game menu, after the console's Metro guide: a charcoal band with the
 // game, a green rule under it, a white list of categories down the left and a grey pane of rows
 // on the right (lighter grey boxes, a white frame on the one the controller is on).
-private val MenuLight = Color(0xFFF8F9F8)
-private val MenuBand = Color(0xFF2B2F2E)
+internal val MenuLight = Color(0xFFF8F9F8)
+internal val MenuBand = Color(0xFF2B2F2E)
 private val MenuStrip = Color(0xFF222524)
 private val MenuBandSoft = Color(0xFFB4BBB8)
-private val MenuGreen = Color(0xFF7ACB4E)
-private val MenuRule = Color(0xFFD9DCDB)
+internal val MenuGreen = Color(0xFF7ACB4E)
+internal val MenuRule = Color(0xFFD9DCDB)
 /** The rows' pane: a darker grey than the other Metro pages' (the rows' boxes stand out more on it). */
-private val MenuPane = Color(0xFF4A4F4E)
+internal val MenuPane = Color(0xFF4A4F4E)
 
 @Composable
 private fun MetroMenuPanel(
@@ -450,7 +450,7 @@ private fun MetroMenuPanel(
 
 /** The band's head: the game's art, its name in light type, how it is, and (touch) the buttons. Grey tokens: light on the charcoal. */
 @Composable
-private fun MetroHead(model: InGameMenuModel, controller: Boolean, compactActions: Boolean, short: Boolean, onClose: () -> Unit,
+internal fun MetroHead(model: InGameMenuModel, controller: Boolean, compactActions: Boolean, short: Boolean, onClose: () -> Unit,
                       onQuit: () -> Unit, onChanges: () -> Unit) {
     // The clock sits at the right, as on the console's guide, when there is room for it: with the touch buttons
     // beside the name (landscape) it stays in the line under the name instead.
@@ -492,7 +492,7 @@ private fun MetroHead(model: InGameMenuModel, controller: Boolean, compactAction
 
 /** The figures (FPS, frame time, temperatures…) as a darker strip under the head. */
 @Composable
-private fun MetroStatus(status: List<MenuStat>) {
+internal fun MetroStatus(status: List<MenuStat>) {
     val scroll = rememberScrollState()
     Row(
         Modifier.fillMaxWidth().background(MenuStrip)
@@ -559,7 +559,7 @@ private fun MetroRail(state: InGameMenuState, short: Boolean, onPage: (InGamePag
  * in and out as the choice moves, so switching category reads as a move and not a jump.
  */
 @Composable
-private fun Modifier.metroTabFill(selected: Boolean): Modifier {
+internal fun Modifier.metroTabFill(selected: Boolean): Modifier {
     val c = Xd.colors
     val amount by animateFloatAsState(if (selected) 1f else 0f, tween(durationMillis = 150), label = "metroTab")
     val top = lerp(c.acc, Color.White, 0.16f)
@@ -1131,6 +1131,7 @@ internal fun InGameAction.title(): String = stringResource(
         InGameAction.GYRO_AIM -> R.string.menu_gyro_aim_title
         InGameAction.GYRO_SENSITIVITY -> R.string.menu_t_gyro_sensitivity
         InGameAction.GYRO_CALIBRATE -> R.string.menu_t_gyro_calibrate
+        InGameAction.SAVE_STATES -> R.string.menu_t_save_states
         InGameAction.VOLUME -> R.string.menu_t_volume
         InGameAction.MUTE -> R.string.menu_t_mute
         InGameAction.PAUSE_ON_OPEN -> R.string.menu_t_pause

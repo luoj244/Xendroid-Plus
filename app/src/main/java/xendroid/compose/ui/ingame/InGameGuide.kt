@@ -87,8 +87,8 @@ import xendroid.compose.ui.x360.x360Style
 /** How many lines of the blade show at once: the same as the dashboard's Guide, which is as tall as its fullest tab. */
 private const val GUIDE_ROWS = 9
 
-private val GuideDanger = Color(0xFFC1372F)
-private val GuideHairline = Color(0x24000000)
+internal val GuideDanger = Color(0xFFC1372F)
+internal val GuideHairline = Color(0x24000000)
 
 /**
  * The Xbox 360 Experience's in-game menu drawn as the console's Guide, the layout the dashboard's Guide
@@ -387,7 +387,7 @@ private fun GuideActionLine(
  * right ([trailing]) and under the name ([below]); the chosen line is green. A tap runs [onClick].
  */
 @Composable
-private fun GuideLine(
+internal fun GuideLine(
     m: X360Metrics,
     icon: ImageVector,
     label: String,
@@ -521,7 +521,7 @@ private fun GuideGroup(m: X360Metrics, text: String) {
 
 /** A line of small print under the lines (what a category needs, the build). */
 @Composable
-private fun GuideNote(m: X360Metrics, text: String) {
+internal fun GuideNote(m: X360Metrics, text: String) {
     Text(
         text, style = x360Style(m.px(14f).coerceAtLeast(10.dp)), color = X360Colors.inkSoft,
         modifier = Modifier.fillMaxWidth().padding(horizontal = m.px(14f), vertical = m.px(6f)),
@@ -603,7 +603,7 @@ private fun GuideFoot(m: X360Metrics, controller: Boolean, dialog: Boolean, onRe
 
 /** A foot button to tap: a coloured disc with its glyph, and its name. */
 @Composable
-private fun GuideAction(m: X360Metrics, icon: ImageVector, color: Color, label: String, onClick: () -> Unit) {
+internal fun GuideAction(m: X360Metrics, icon: ImageVector, color: Color, label: String, onClick: () -> Unit) {
     val tap by rememberUpdatedState(onClick)
     Row(
         Modifier.pointerInput(Unit) { detectTapGestures { tap() } },
@@ -641,7 +641,7 @@ private fun InGameAction.guideIcon(): ImageVector = when (this) {
     InGameAction.GYRO_CAMERA, InGameAction.GYRO_AIM, InGameAction.GYRO_SENSITIVITY, InGameAction.GYRO_CALIBRATE -> XdIcons.rotate
     InGameAction.VOLUME -> XdIcons.speaker
     InGameAction.MUTE -> XdIcons.mute
-    InGameAction.AUTO_SAVE -> XdIcons.save
+    InGameAction.AUTO_SAVE, InGameAction.SAVE_STATES -> XdIcons.save
     InGameAction.UNDO_SESSION -> XdIcons.restart
     InGameAction.MAKE_GLOBAL -> XdIcons.globe
     InGameAction.MARK_SCENE -> XdIcons.flag

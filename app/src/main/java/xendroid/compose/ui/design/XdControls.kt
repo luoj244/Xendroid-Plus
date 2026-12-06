@@ -134,10 +134,9 @@ fun XdButton(
         XdButtonKind.GHOST -> (if (pressed) c.s2 else Color.Transparent) to c.fg
         XdButtonKind.DANGER -> c.nothing.copy(alpha = 0.22f) to c.dangerText
     }
-    // Dimmed by the colours themselves, not by a layer over the button (see below).
-    val dim = if (enabled) 1f else 0.42f
-    val bg = bg0.copy(alpha = bg0.alpha * dim)
-    val fg = fg0.copy(alpha = fg0.alpha * dim)
+    // Dimmed by the alpha set on the button below, which covers its fill and its text.
+    val bg = bg0
+    val fg = fg0
     val height = when (size) {
         XdButtonSize.SM -> if (c.controller) 36.dp else 32.dp
         XdButtonSize.MD -> if (c.controller) 42.dp else 38.dp
@@ -156,9 +155,12 @@ fun XdButton(
             .focusRing(shape, color = if (kind == XdButtonKind.PRIMARY) c.fg else null)
             .defaultMinSize(minHeight = height)
             .height(height)
+            // Apply alpha before background/clip so disabled buttons dim their fill too, and paint
+            // the shaped background outside the clip+clickable coordinator (Android 16 HWUI).
+            .alpha(if (enabled) 1f else 0.42f)
+            .background(bg, shape)
+            .then(if (kind == XdButtonKind.GHOST) Modifier.border(1.dp, c.line2, shape) else Modifier)
             .clip(shape)
-            .background(bg)
-            .then(if (kind == XdButtonKind.GHOST) Modifier.border(1.dp, c.line2.copy(alpha = c.line2.alpha * dim), shape) else Modifier)
             .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = pad),
         horizontalArrangement = Arrangement.spacedBy(if (size == XdButtonSize.SM) 6.dp else 8.dp, Alignment.CenterHorizontally),

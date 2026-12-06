@@ -446,7 +446,7 @@ internal fun GuideHint(m: X360Metrics, button: String, label: String) {
 
 /** The time as the phone writes it (12 or 24 hours), kept up to date every minute. */
 @Composable
-private fun rememberClockText(): String {
+internal fun rememberClockText(): String {
     val context = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
