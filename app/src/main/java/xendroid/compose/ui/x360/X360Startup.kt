@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +45,7 @@ import android.widget.VideoView
 import android.media.AudioAttributes
 import android.media.audiofx.LoudnessEnhancer
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import xendroid.compose.ui.design.XdLogo
@@ -52,6 +54,13 @@ import kotlin.math.sin
 
 /** How long the startup runs before it hands over to the dashboard. */
 private const val STARTUP_MS = 3000f
+
+/**
+ * When the mark has risen and only the glow still moves. The dashboard behind the startup is built then, not before:
+ * built in the first second, while the streaks cross, it froze the screen for a tenth of a second or more a few
+ * times; here it freezes a still screen instead.
+ */
+private const val QUIET_MS = 2100f
 
 /** A streak of light: which side it comes from, its height and thickness, when it starts. */
 private class Streak(val fromRight: Boolean, val y: Float, val thickness: Float, val delayMs: Float, val length: Float)
@@ -74,7 +83,7 @@ private val streaks = listOf(
  * of their own (Settings → Interface → sounds): that one plays in its place, the video silent.
  */
 @Composable
-internal fun X360Startup(soundsOn: Boolean, skipSignal: Int = 0, onDone: () -> Unit) {
+internal fun X360Startup(soundsOn: Boolean, skipSignal: Int = 0, onQuiet: () -> Unit = {}, onDone: () -> Unit) {
     // The player's own startup video (Settings → Interface), if there is one and it plays.
     val context = LocalContext.current
     val video = remember { X360Custom.bootVideo(context) }
@@ -92,6 +101,7 @@ internal fun X360Startup(soundsOn: Boolean, skipSignal: Int = 0, onDone: () -> U
     val fade = remember { Animatable(1f) }
     var leaving by remember { mutableStateOf(false) }
     val done by rememberUpdatedState(onDone)
+    val onQuietNow by rememberUpdatedState(onQuiet)
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
 
@@ -100,6 +110,8 @@ internal fun X360Startup(soundsOn: Boolean, skipSignal: Int = 0, onDone: () -> U
     fun finish(skipped: Boolean) {
         if (leaving) return
         leaving = true
+        // Left early, the dashboard is built behind the fade (at the natural end it is built already).
+        onQuietNow()
         scope.launch {
             fade.animateTo(0f, tween(340, easing = X360Ease)) { if (skipped) audio?.volume(value) }
             if (skipped) audio?.release()
@@ -123,8 +135,12 @@ internal fun X360Startup(soundsOn: Boolean, skipSignal: Int = 0, onDone: () -> U
     }
     LaunchedEffect(audioSettled, useVideo) {
         // A video of the player's runs to its end (or a button, a tap); it starts its sound itself.
-        if (!audioSettled || useVideo) return@LaunchedEffect
+        // A video the dashboard is not held back for: it is built behind it at once.
+        if (useVideo) { onQuietNow(); return@LaunchedEffect }
+        if (!audioSettled) return@LaunchedEffect
         audio?.start()
+        // The dashboard behind may be built once the mark is in and only the glow still moves.
+        launch { snapshotFlow { clock.value >= QUIET_MS }.first { it }; onQuietNow() }
         clock.animateTo(STARTUP_MS, tween(STARTUP_MS.toInt(), easing = LinearEasing))
         finish(skipped = false)
     }

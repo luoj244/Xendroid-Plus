@@ -52,7 +52,8 @@ import xendroid.compose.ui.design.XdLogo
 
 /**
  * The sign-in notice's timeline, in milliseconds from the moment it appears: the closed ring slides up, the pill opens
- * out from it and the name arrives; after a hold the name goes, the pill closes round the ring and the ring slides down.
+ * out from it and the name arrives; after a hold the name goes, the pill closes round the ring, where the ring stands
+ * at its left end, and the ring slides down from there.
  */
 internal object X360SignInTimeline {
     const val RISE_MS = 480f
@@ -129,6 +130,8 @@ private fun BoxScope.SignInPill(m: X360Metrics, name: String, onDone: () -> Unit
     val shape = RoundedCornerShape(percent = 50)
     val height = m.px(62f)
     val lift = m.px(34f)
+    // The pill's width when open and the ring's (its height), as last measured: the closing is anchored to the ring.
+    val sizes = remember { IntArray(2) }
     Box(
         Modifier
             .align(Alignment.BottomCenter)
@@ -140,6 +143,10 @@ private fun BoxScope.SignInPill(m: X360Metrics, name: String, onDone: () -> Unit
                 val leave = X360SignInTimeline.leave(t)
                 translationY = (1f - rise) * away + X360Ease.transform(leave) * away
                 alpha = rise * (1f - leave)
+                // The box is centred, so as the pill narrows it would close round its own middle and take the ring there;
+                // moved back the other way it closes onto the ring, which stays where it stood at the pill's left end.
+                val closing = X360Ease.transform(X360SignInTimeline.phase(t, X360SignInTimeline.CLOSE_START, X360SignInTimeline.CLOSE_MS))
+                translationX = -(sizes[0] - sizes[1]).coerceAtLeast(0) * closing / 2f
             }
             .semantics {
                 liveRegion = LiveRegionMode.Polite
@@ -170,6 +177,8 @@ private fun BoxScope.SignInPill(m: X360Metrics, name: String, onDone: () -> Unit
                 .layout { measurable, constraints ->
                     val body = measurable.measure(constraints.copy(minWidth = 0))
                     val open = X360SignInTimeline.open(clock.value)
+                    sizes[0] = body.width
+                    sizes[1] = body.height
                     val width = body.height + ((body.width - body.height) * open).roundToInt()
                     layout(width, body.height) { body.placeRelative(0, 0) }
                 },

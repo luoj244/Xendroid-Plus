@@ -20,7 +20,7 @@
     <string name="x360_pins">meus fixados</string>
     <string name="x360_recent">recentes</string>
     <string name="x360_search_games">pesquisar jogos</string>
-    <string name="x360_search_hint">um nome ou um title id</string>
+    <string name="x360_search_hint">pesquisar jogos...</string>
     <string name="x360_results_for">resultados para %1$s</string>
     <string name="x360_no_match">nenhum jogo encontrado</string>
     <string name="x360_see_all">ver todos</string>
@@ -271,4 +271,30 @@
     <string name="x360_howto_step5">Volte aqui, escolha Importar avatar e selecione o arquivo .glb.</string>
     <string name="x360_howto_note">Qualquer glTF binário (.glb) com esqueleto funciona, não só os desse site. Cada perfil tem o seu avatar, e você pode trocar ou tirar depois: Configurações → Interface → avatar da Experiência Xbox 360, ou a página de edição do perfil.</string>
     <string name="x360_howto_site">Abrir 360sona.com</string>
+
+    <!-- A página própria de um jogo (X, ou um toque longo, num jogo). -->
+    <string name="x360_gd_overview">visão geral</string>
+    <string name="x360_gd_gallery">galeria</string>
+    <string name="x360_gd_play">jogar</string>
+    <string name="x360_gd_pin">fixar no início</string>
+    <string name="x360_gd_unpin">remover fixação</string>
+    <string name="x360_gd_settings">ajustes do jogo</string>
+    <string name="x360_gd_pinned">fixado no início</string>
+    <string name="x360_gd_disc_of">disco %1$d de %2$d</string>
+    <string name="x360_gd_name">nome</string>
+    <string name="x360_gd_format">formato</string>
+    <string name="x360_gd_title_id">id do título</string>
+    <string name="x360_gd_media_id">id da mídia</string>
+    <string name="x360_gd_disc">disco</string>
+    <string name="x360_gd_last_played">último jogo</string>
+    <string name="x360_gd_play_time">tempo de jogo</string>
+    <string name="x360_gd_runs">vezes jogado</string>
+    <string name="x360_gd_file">arquivo</string>
+    <string name="x360_gd_hero">hero</string>
+    <string name="x360_gd_box">capa</string>
+    <string name="x360_gd_no_hero">ainda sem imagem hero</string>
+    <string name="x360_art_clear">limpar</string>
+    <string name="x360_art_source">fonte</string>
+    <string name="x360_art_key_empty">não definida</string>
+    <string name="x360_art_none_yet">nenhuma ainda</string>
 </resources>

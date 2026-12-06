@@ -818,7 +818,7 @@ private fun PanelHeader(
         scopeSwitch?.invoke()
         XdSearchField(state.query, { state.query = it },
             if (group != null) stringResource(R.string.xd_set_search_in, groupTitle(group)) else stringResource(R.string.xd_set_search),
-            Modifier.widthIn(min = 220.dp, max = 420.dp))
+            Modifier.widthIn(min = 220.dp, max = 420.dp), keyboardOnFocus = !c.controller)
         XdSegmented(SettingLevel.entries.map { it to levelTitle(it) }, state.level, { state.level = it }, counts = perLevel)
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

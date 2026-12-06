@@ -20,7 +20,7 @@
     <string name="x360_pins">my pins</string>
     <string name="x360_recent">recent</string>
     <string name="x360_search_games">search games</string>
-    <string name="x360_search_hint">a name or a title id</string>
+    <string name="x360_search_hint">search for games...</string>
     <string name="x360_results_for">results for %1$s</string>
     <string name="x360_no_match">no games match</string>
     <string name="x360_see_all">see all</string>
@@ -271,4 +271,30 @@
     <string name="x360_howto_step5">Come back here, choose Import avatar and pick the .glb file.</string>
     <string name="x360_howto_note">Any rigged glTF binary (.glb) works, not only ones from that site. Each profile has its own avatar, and you can change or remove it later: Settings → Interface → Xbox 360 Experience avatar, or on that profile\'s Edit profile page.</string>
     <string name="x360_howto_site">Open 360sona.com</string>
+
+    <!-- A game's own page (X, or a long press, on a game). -->
+    <string name="x360_gd_overview">overview</string>
+    <string name="x360_gd_gallery">gallery</string>
+    <string name="x360_gd_play">play game</string>
+    <string name="x360_gd_pin">pin to home</string>
+    <string name="x360_gd_unpin">remove pin</string>
+    <string name="x360_gd_settings">game settings</string>
+    <string name="x360_gd_pinned">pinned to home</string>
+    <string name="x360_gd_disc_of">disc %1$d of %2$d</string>
+    <string name="x360_gd_name">name</string>
+    <string name="x360_gd_format">format</string>
+    <string name="x360_gd_title_id">title id</string>
+    <string name="x360_gd_media_id">media id</string>
+    <string name="x360_gd_disc">disc</string>
+    <string name="x360_gd_last_played">last played</string>
+    <string name="x360_gd_play_time">play time</string>
+    <string name="x360_gd_runs">times played</string>
+    <string name="x360_gd_file">file</string>
+    <string name="x360_gd_hero">hero</string>
+    <string name="x360_gd_box">box art</string>
+    <string name="x360_gd_no_hero">no hero picture yet</string>
+    <string name="x360_art_clear">clear</string>
+    <string name="x360_art_source">source</string>
+    <string name="x360_art_key_empty">not set</string>
+    <string name="x360_art_none_yet">none yet</string>
 </resources>

@@ -198,7 +198,7 @@ fun AppNavHost(container: AppContainer) {
                         viewModel = vm,
                         compressVm = compressVm,
                         links = xendroid.compose.ui.x360.X360Links(
-                            onOpenGame = { game -> navigateOnce(gameRoute(game)) },
+                            onOpenGameSettings = { game -> navigateOnce(gameRoute(game, xendroid.compose.ui.game.GameSections.SETTINGS)) },
                             onOpenSettings = { navigateOnce(Routes.SETTINGS) },
                             onOpenSettingsSection = { section -> navigateOnce("${Routes.SETTINGS}/${Uri.encode(section)}") },
                             onOpenProfiles = { navigateOnce(Routes.PROFILES) },

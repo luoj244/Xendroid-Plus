@@ -7,10 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,7 +18,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -40,8 +36,8 @@ import xendroid.compose.ui.design.XdText
 
 /*
  * Giving a profile its 3D avatar from a file: the one way to choose the file, wherever it is asked for (the profile's
- * edit page and menu, the settings row, the sign-in page), the steps that say how to get the file, and the question
- * the sign-in page asks of a profile that has none.
+ * edit page and menu, the settings row, the sign-in page), and the question the sign-in page asks of a profile that
+ * has none. The steps that say how to get the file are a page of their own, in X360AvatarHowTo.kt.
  */
 
 /** Where the avatar file can be made: a free, fan-made rebuild of the console's avatar editor, which exports a .glb. */
@@ -90,44 +86,6 @@ internal fun X360Custom.Result.message(): Int = when (this) {
     X360Custom.Result.FAILED -> R.string.x360_avatar_failed
 }
 
-/** The steps from nothing to an avatar standing on the dashboard: make the file, bring it here, import it. */
-@Composable
-internal fun X360AvatarHowTo() {
-    val steps = listOf(
-        stringResource(R.string.x360_howto_step1),
-        stringResource(R.string.x360_howto_step2),
-        stringResource(R.string.x360_howto_step3),
-        stringResource(R.string.x360_howto_step4),
-        stringResource(R.string.x360_howto_step5),
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.x360_howto_intro), style = XdText.body, color = Xd.colors.fg2)
-        steps.forEachIndexed { i, step ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("${i + 1}.", style = XdText.label, color = Xd.colors.acc, modifier = Modifier.width(22.dp))
-                Text(step, style = XdText.body, color = Xd.colors.fg, modifier = Modifier.weight(1f))
-            }
-        }
-        XdNote(stringResource(R.string.x360_howto_note))
-    }
-}
-
-/** The buttons under the steps: to the site that makes the file, and to close. */
-@Composable
-private fun RowScope.HowToActions(onClose: () -> Unit) {
-    val uris = LocalUriHandler.current
-    XdButton(stringResource(R.string.x360_howto_site), { runCatching { uris.openUri(X360_AVATAR_SITE) } }, kind = XdButtonKind.GHOST)
-    XdButton(stringResource(R.string.common_ok), onClose, kind = XdButtonKind.PRIMARY)
-}
-
-/** How to get an avatar, as a sheet. */
-@Composable
-fun X360AvatarHowToSheet(onDismiss: () -> Unit) {
-    XdSheet(onDismiss = onDismiss, title = stringResource(R.string.x360_howto_title), scrollKeys = true, actions = { HowToActions(onDismiss) }) {
-        X360AvatarHowTo()
-    }
-}
-
 /**
  * What the sign-in page asks of a profile with no avatar yet, before it signs it in: import a file, or go on with
  * the plain figure, and how to get a file. B leaves it, and the profile stays signed out.
@@ -148,36 +106,30 @@ internal fun X360AvatarAskSheet(
     val importer = rememberX360AvatarImporter { _, result ->
         if (result == X360Custom.Result.OK) onImported() else problem = result.message()
     }
-    val steps: @Composable RowScope.() -> Unit = { HowToActions { howTo = false } }
     XdSheet(
-        // B on the steps goes back to the question.
-        onDismiss = { if (howTo) howTo = false else onDismiss() },
-        title = stringResource(if (howTo) R.string.x360_howto_title else R.string.x360_avatar_ask_title),
+        onDismiss = onDismiss,
+        title = stringResource(R.string.x360_avatar_ask_title),
         dismissible = !importer.busy,
-        // The steps are a page to read: up and down scroll it.
-        scrollKeys = howTo,
-        actions = if (howTo) steps else null,
     ) {
-        if (howTo) X360AvatarHowTo() else {
-            Text(stringResource(R.string.x360_avatar_ask_text, name), style = XdText.body, color = Xd.colors.fg2)
-            problem?.let { XdNote(stringResource(it), tone = NoteTone.ERROR) }
-            Column {
-                XdMenuItem(
-                    stringResource(if (importer.busy) R.string.x360_custom_importing else R.string.x360_avatar_import),
-                    { problem = null; importer.launch(xuid) },
-                    icon = XdIcons.image, subtitle = stringResource(R.string.x360_avatar_ask_import_sub), enabled = !importer.busy,
-                )
-                XdMenuItem(
-                    stringResource(R.string.x360_avatar_ask_continue), onContinue,
-                    icon = XdIcons.play, subtitle = stringResource(R.string.x360_avatar_ask_continue_sub), enabled = !importer.busy,
-                )
-                XdMenuItem(
-                    stringResource(R.string.x360_howto_title), { howTo = true },
-                    icon = XdIcons.info, subtitle = stringResource(R.string.x360_avatar_ask_howto_sub), enabled = !importer.busy,
-                )
-            }
+        Text(stringResource(R.string.x360_avatar_ask_text, name), style = XdText.body, color = Xd.colors.fg2)
+        problem?.let { XdNote(stringResource(it), tone = NoteTone.ERROR) }
+        Column {
+            XdMenuItem(
+                stringResource(if (importer.busy) R.string.x360_custom_importing else R.string.x360_avatar_import),
+                { problem = null; importer.launch(xuid) },
+                icon = XdIcons.image, subtitle = stringResource(R.string.x360_avatar_ask_import_sub), enabled = !importer.busy,
+            )
+            XdMenuItem(
+                stringResource(R.string.x360_avatar_ask_continue), onContinue,
+                icon = XdIcons.play, subtitle = stringResource(R.string.x360_avatar_ask_continue_sub), enabled = !importer.busy,
+            )
+            XdMenuItem(
+                stringResource(R.string.x360_howto_title), { howTo = true },
+                icon = XdIcons.info, subtitle = stringResource(R.string.x360_avatar_ask_howto_sub), enabled = !importer.busy,
+            )
         }
     }
+    if (howTo) X360AvatarHowToSheet { howTo = false }
 }
 
 /**

@@ -59,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -115,7 +116,8 @@ import kotlin.math.roundToInt
 
 /** Where the dashboard's tiles lead: the app's own screens, by route (see AppNavHost). */
 class X360Links(
-    val onOpenGame: (Game) -> Unit,
+    /** A game's own screen, opened on its settings. */
+    val onOpenGameSettings: (Game) -> Unit,
     val onOpenSettings: () -> Unit,
     val onOpenSettingsSection: (String) -> Unit,
     val onOpenProfiles: () -> Unit,
@@ -219,8 +221,10 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     var guideOpen by remember { mutableStateOf(false) }
     // The tile being customized (its own picture and name): X or a long press on an app's tile.
     var customizing by remember { mutableStateOf<X360TileSpec?>(null) }
-    // The game whose options are open (X, or a long press, on a game).
+    // The game whose page is open (X, or a long press, on a game): its hero, tiles and details.
     var gameMenu by remember { mutableStateOf<Game?>(null) }
+    // The tile the game's page starts on.
+    var gameMenuTile by remember { mutableIntStateOf(0) }
     // The game whose box art is being picked from what was found online.
     var artPicker by remember { mutableStateOf<Game?>(null) }
     // Box art being looked up for the whole library.
@@ -231,6 +235,11 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     val sound = rememberX360SoundPlayer(soundsOn)
     // The startup sequence when the experience opens (once per app start, and when turned on).
     var booting by remember { mutableStateOf(X360ExperienceStore.startupPending) }
+    // The dashboard is built late, behind something that hides it, not while something moves: built while the startup's
+    // streaks crossed, it made them stutter. With no profile page to come, it is built once the startup has gone quiet
+    // (its mark is in, and only a glow moves); with one, when a profile is chosen (the page's "signing in" runs meanwhile)
+    // or the page is left. A startup left early builds it at once.
+    var warm by remember { mutableStateOf(!X360ExperienceStore.startupPending) }
     // Then who plays, once per app start: the profiles stand in a row and one is signed in (the page the console
     // showed when it had started). The profiles are read as it comes; with none, it is left out.
     var picking by remember { mutableStateOf(X360ExperienceStore.profilePickPending) }
@@ -260,7 +269,13 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     }
     // The tiles fly in from the right, column after column, whenever the dashboard comes back.
     val entry = remember { Animatable(0f) }
-    LaunchedEffect(booting, picking) { if (!booting && !picking) entry.animateTo(1f, tween(X360_ENTRY_MS, easing = LinearEasing)) }
+    LaunchedEffect(booting, picking) {
+        if (!booting && !picking) {
+            // Nothing left to wait behind: built now if it is not yet, and the tiles fly in once it stands.
+            if (!warm) { warm = true; withFrameNanos { }; withFrameNanos { } }
+            entry.animateTo(1f, tween(X360_ENTRY_MS, easing = LinearEasing))
+        }
+    }
 
     val goTo: (Int) -> Unit = { target ->
         val t = target.coerceIn(0, X360Channel.entries.lastIndex)
@@ -270,7 +285,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     }
     val pageActions = X360PageActions(
         play = { actions.play(it) },
-        details = { gameMenu = it },
+        details = { gameMenuTile = 0; gameMenu = it },
         pin = { g ->
             val was = data.favorite(g)
             sound(if (was) X360Sound.UNPIN else X360Sound.PIN)
@@ -341,7 +356,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
         },
     )
     fun openGuide() {
-        if (guideOpen || booting || picking || editing) return
+        if (guideOpen || booting || picking || editing || gameMenu != null || artPicker != null) return
         sound(X360Sound.OPEN)
         guideOpen = true
     }
@@ -439,7 +454,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                     label = "x360-view",
                 ) { shown ->
                     if (shown == null) {
-                        X360Channels(
+                        if (warm) X360Channels(
                             m = m,
                             pages = pages,
                             tabLabels = tabLabels,
@@ -486,12 +501,16 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                 editing = false
             })
             gameMenu?.let { g ->
-                X360GameSheet(
+                X360GameDetail(
                     game = g,
+                    art = art(g),
                     pinned = data.favorite(g),
-                    onPlay = { sound(X360Sound.LAUNCH); actions.play(g) },
-                    onDetails = { links.onOpenGame(g) },
+                    played = data.played(g),
+                    paused = artPicker != null,
+                    startTile = gameMenuTile,
+                    onPlay = { actions.play(g) },
                     onPin = { pageActions.pin(g) },
+                    onSettings = { links.onOpenGameSettings(g) },
                     onArt = { artPicker = g },
                     onDismiss = { gameMenu = null },
                 )
@@ -499,12 +518,14 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
             artPicker?.let { g ->
                 X360GameArt(
                     game = g,
+                    art = art(g),
                     boxArt = remember(g.identityKey, coverRevision) {
                         if (viewModel.hasCustomCover(g)) viewModel.iconFileOrFallback(g) else null
                     },
                     useBoxArt = { viewModel.useBoxArt(g, it) },
                     onBoxArtFile = { actions.pickCover(g) },
                     onClearBoxArt = { actions.ownIcon(g) },
+                    // The game's page is still up under it, with the new picture behind it.
                     onDismiss = { artPicker = null },
                 )
             }
@@ -515,7 +536,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                 CircularProgressIndicator(Modifier.align(Alignment.BottomEnd).padding(28.dp).size(30.dp), color = X360Colors.green, strokeWidth = 3.dp)
             }
             if (booting && picking) X360PickerBackdrop()
-            if (booting) X360Startup(soundsOn = soundsOn, skipSignal = skipSignal, onDone = {
+            if (booting) X360Startup(soundsOn = soundsOn, skipSignal = skipSignal, onQuiet = { if (!picking) warm = true }, onDone = {
                 X360ExperienceStore.startupPending = false
                 booting = false
             })
@@ -525,6 +546,8 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                 profileLines = pickerLines,
                 holdFloor = afterStartup,
                 activeXuid = player?.xuid,
+                // Chosen (its "signing in" is on the page now) or left: the dashboard is built behind the page.
+                onLeave = { warm = true },
                 onChoose = { xuid ->
                     if (!xuid.equals(player?.xuid, ignoreCase = true)) {
                         // A different player starts at home, as a new session does, with the avatar's visit there and

@@ -83,6 +83,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import xendroid.compose.ui.x360.LocalX360Sound
+import xendroid.compose.ui.x360.X360KeyboardDialog
+import xendroid.compose.ui.x360.X360Sound
 
 /**
  * Called when focus steps onto an element of one of the screens that the Xbox 360 Experience's tiles open,
@@ -316,7 +319,15 @@ fun XdSwitch(
     }
 }
 
-/** The search box of the library and the settings lists. */
+/**
+ * The search box of the library and the settings lists. With [keyboardOnFocus] off, a controller that lands on it only
+ * selects it (outlined), and A, or a tap, brings the keyboard up: the settings lists, where the D-pad passes over the
+ * search on its way down the page and must not throw the keyboard up each time. In the Xbox 360 Experience that is the
+ * console's own keyboard (Android's never comes up), and the box takes the selection back when it closes; elsewhere it
+ * is the field itself, where B puts the keyboard away and leaves the box selected, and up and down leave it for the
+ * next control, as [controllerLeaves] does. Until A, the box shows the text and not the field, so there is nothing in
+ * it that could ask for the keyboard.
+ */
 @Composable
 fun XdSearchField(
     value: String,
@@ -324,13 +335,52 @@ fun XdSearchField(
     placeholder: String,
     modifier: Modifier = Modifier,
     height: Dp = 38.dp,
+    keyboardOnFocus: Boolean = true,
 ) {
     val c = Xd.colors
+    val keyboard = LocalSoftwareKeyboardController.current
+    val sound = LocalX360Sound.current
     var focused by remember { mutableStateOf(false) }
+    // Whether the field itself is in use (only asked when the keyboard does not come up on focus).
+    var editing by remember { mutableStateOf(false) }
+    // Whether the console's keyboard is up over the box (the Xbox 360 Experience, when the box waits for A).
+    var typing by remember { mutableStateOf(false) }
+    val console = !keyboardOnFocus && XdSkin.x360
+    val begin: () -> Unit = { if (console) typing = true else editing = true }
+    val box = remember { FocusRequester() }
+    val field = remember { FocusRequester() }
+    // Whether the key-down of a confirm press was taken here, so its key-up is too.
+    val held = remember { BooleanArray(1) }
+    // Set once the field has had focus, so that losing it (up, down, tapping elsewhere) ends the editing.
+    var gained by remember(editing) { mutableStateOf(false) }
+    val live = keyboardOnFocus || editing
     val shape = xdRound(12.dp)
     Row(
         modifier
             .height(height)
+            .then(
+                if (keyboardOnFocus) Modifier else Modifier
+                    .focusRequester(box)
+                    .onFocusChanged { focused = it.hasFocus }
+                    .focusable()
+                    .onKeyEvent { e ->
+                        val native = e.nativeKeyEvent
+                        val confirm = native.keyCode == KeyEvent.KEYCODE_BUTTON_A || e.key == Key.DirectionCenter ||
+                            e.key == Key.Enter || e.key == Key.NumPadEnter
+                        when {
+                            !confirm -> false
+                            e.type == KeyEventType.KeyUp -> held[0].also { held[0] = false }
+                            editing -> false
+                            else -> {
+                                held[0] = true
+                                begin()
+                                true
+                            }
+                        }
+                    }
+                    .pointerInput(Unit) { detectTapGestures { begin() } }
+                    .semantics { onClick { begin(); true } }
+            )
             .clip(shape)
             .background(c.s2)
             .then(if (focused) Modifier.border(1.5.dp, c.acc, shape) else Modifier)
@@ -341,20 +391,47 @@ fun XdSearchField(
         Icon(XdIcons.search, null, Modifier.size(17.dp), tint = c.fg3)
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty()) Text(placeholder, style = XdText.body, color = c.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = XdText.body.copy(color = c.fg),
-                cursorBrush = SolidColor(c.acc),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.controllerLeaves { value.isEmpty() },
-            )
+            if (live) {
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    textStyle = XdText.body.copy(color = c.fg),
+                    cursorBrush = SolidColor(c.acc),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    modifier = Modifier.fillMaxWidth()
+                        .then(
+                            if (keyboardOnFocus) Modifier.onFocusChanged { focused = it.isFocused } else Modifier
+                                .focusRequester(field)
+                                .onFocusChanged {
+                                    if (it.isFocused) gained = true else if (gained) editing = false
+                                }
+                        )
+                        .controllerLeaves(onBack = if (keyboardOnFocus) null else ({
+                            keyboard?.hide()
+                            runCatching { box.requestFocus() }
+                            editing = false
+                        })) { value.isEmpty() },
+                )
+            } else if (value.isNotEmpty()) {
+                Text(value, style = XdText.body, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         if (value.isNotEmpty()) {
             Icon(XdIcons.x, null, Modifier.size(16.dp).clip(CircleShape).clickable { onValueChange("") }, tint = c.fg3)
         }
     }
+    if (!keyboardOnFocus && editing) LaunchedEffect(Unit) { runCatching { field.requestFocus() } }
+    if (typing) X360KeyboardDialog(
+        text = value,
+        onText = { sound(X360Sound.KEY); onValueChange(it) },
+        onClose = {
+            sound(X360Sound.CLOSE)
+            typing = false
+            runCatching { box.requestFocus() }
+        },
+        prompt = placeholder,
+    )
 }
 
 /**

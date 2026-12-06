@@ -128,6 +128,11 @@ internal fun X360ProfilePicker(
     /** Keeps who is signed in, once the page has faded away. */
     onBack: () -> Unit,
     holdFloor: Boolean = false,
+    /**
+     * A profile is chosen (its writing reads "signing in", and its avatar may show off first) or the page is left: the
+     * moment to build what is under it, which takes a while and is not seen.
+     */
+    onLeave: () -> Unit = {},
 ) {
     val sound = LocalX360Sound.current
     val context = LocalContext.current
@@ -173,6 +178,7 @@ internal fun X360ProfilePicker(
         if (leaving || cheering != null) return
         sound(X360Sound.SELECT)
         signingIn = xuid
+        onLeave()
         // The chosen avatar shows off first (an avatar with no such animation goes straight on).
         if (X360AvatarStore.cheerSeconds(context, xuid) > 0f) cheering = xuid else leave({ onChoose(xuid) }) { onSignIn(xuid) }
     }
@@ -192,6 +198,7 @@ internal fun X360ProfilePicker(
     fun back() {
         if (leaving || cheering != null) return
         sound(X360Sound.BACK)
+        onLeave()
         leave(then = onBack)
     }
 

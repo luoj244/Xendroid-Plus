@@ -50,6 +50,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -223,11 +225,16 @@ internal fun X360TileView(
     val width = m.width(cell)
     val height = m.height(cell)
     if (spec.look is X360Look.Search) {
-        // The search bar: a thin white bar across its row, in the middle of it.
-        val bar = height * 0.36f
+        // The search bar: a flat white bar in the middle of its row, narrower than the row. The selection makes it grow, and
+        // a tile that is fading (a page sliding in) is drawn in a layer cut to the tile's own size, so a bar as wide as
+        // the row had its ends cut off while the page slid and came whole when it settled.
+        val bar = height * 0.40f
+        val barWidth = if (m.portrait) width else width * 0.84f
+        // On the middle row (nothing typed yet) it stands a little above the row's middle, where the console's did.
+        val lift = if (!m.portrait && spec.cell.row == 1) m.px(16f) else 0.dp
         Box(modifier.size(width, height), contentAlignment = Alignment.Center) {
-            X360FocusBox(focused, m, spec.look.spoken, onTap, onLongPress, Modifier.size(width, bar)) {
-                SearchBody(spec.look, m, width, bar)
+            X360FocusBox(focused, m, spec.look.spoken, onTap, onLongPress, Modifier.offset(y = -lift).size(barWidth, bar)) {
+                SearchBody(spec.look, m, barWidth, bar)
             }
         }
         return
@@ -393,21 +400,27 @@ internal fun X360Figure(modifier: Modifier = Modifier, lift: () -> Float = { 0f 
 
 @Composable
 private fun SearchBody(look: X360Look.Search, m: X360Metrics, width: Dp, height: Dp) {
-    val pad = m.pad
-    // A thin white bar across the whole width, the magnifier at its end.
+    // After the console's search bar: a flat bar across the whole width, its words in lower case at the left in the
+    // regular weight, and a magnifier at the far end, heavy, its ring up and to the right of its handle.
+    val green = X360Colors.green
     Box(Modifier.fillMaxSize().background(Color.White)) {
         Text(
             look.query.ifBlank { look.hint },
-            style = x360Style(m.labelSize * 1.25f, FontWeight.Light),
+            style = x360Style(height * 0.40f, FontWeight.Normal),
             color = if (look.query.isBlank()) X360Colors.inkSoft else X360Colors.ink,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.CenterStart).padding(start = pad * 1.4f, end = height * 1.4f),
+            modifier = Modifier.align(Alignment.CenterStart).padding(start = height * 0.28f, end = height * 1.2f),
         )
-        Icon(
-            XdIcons.search, null,
-            Modifier.align(Alignment.CenterEnd).padding(end = pad * 1.2f).size(height * 0.5f),
-            tint = X360Colors.green,
-        )
+        Canvas(Modifier.align(Alignment.CenterEnd).padding(end = height * 0.36f).size(height * 0.46f)) {
+            val s = size.minDimension
+            val stroke = s * 0.12f
+            val r = s * 0.30f
+            val c = Offset(s * 0.64f, s * 0.36f)
+            drawCircle(green, radius = r, center = c, style = Stroke(width = stroke))
+            // The handle runs from the ring's lower left to the corner.
+            val from = Offset(c.x - r * 0.707f, c.y + r * 0.707f)
+            drawLine(green, from, Offset(s * 0.07f, s * 0.93f), strokeWidth = stroke * 1.25f, cap = StrokeCap.Butt)
+        }
     }
 }
 
@@ -425,7 +438,8 @@ private fun NoteBody(look: X360Look.Note, m: X360Metrics) {
 /**
  * The channel names across the top, lowercase: the current one in white, the others in grey, and
  * any one white while it is hovered, whether the selection (the pad) is on it or a pointer is. The
- * row follows the current one when it does not fit (portrait).
+ * row follows the current one when it does not fit (portrait). [idle] is the grey of the others, and [shadow] goes under the
+ * words where they sit on a picture instead of the dark floor.
  */
 @Composable
 internal fun X360Tabs(
@@ -434,6 +448,8 @@ internal fun X360Tabs(
     current: Int,
     onTab: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    idle: Color = X360Colors.channelIdle,
+    shadow: Shadow? = null,
 ) {
     val scroll = rememberScrollState()
     val starts = remember { mutableStateMapOf<Int, Int>() }
@@ -445,12 +461,12 @@ internal fun X360Tabs(
             val hover = remember { MutableInteractionSource() }
             val hovered by hover.collectIsHoveredAsState()
             val color by animateColorAsState(
-                if (i == current || hovered) X360Colors.channel else X360Colors.channelIdle,
+                if (i == current || hovered) X360Colors.channel else idle,
                 tween(220), label = "x360-tab",
             )
             Text(
                 label,
-                style = x360Style(m.tabSize),
+                style = x360Style(m.tabSize).let { if (shadow != null) it.copy(shadow = shadow) else it },
                 color = color,
                 maxLines = 1,
                 modifier = Modifier

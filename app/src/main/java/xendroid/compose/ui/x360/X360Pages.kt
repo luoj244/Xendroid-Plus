@@ -106,10 +106,11 @@ internal fun x360Pages(
     val controls = s(R.string.x360_controls)
     val about = s(R.string.x360_about)
 
-    // ---- search: the box across the whole width, as Bing's was; under it, once something is
-    // typed, what matches. Nothing else before.
+    // ---- search: the box across the page, as Bing's was; under it, once something is typed, what matches. Nothing
+    // else before, and the box then stands in the middle of the page, as the console's did; it goes up to make room for
+    // what matches.
     val search = buildList {
-        add(X360TileSpec(SEARCH_BOX, X360Cell(0, 0, 5, 1), X360Look.Search(query, s(R.string.x360_search_hint)),
+        add(X360TileSpec(SEARCH_BOX, X360Cell(0, if (query.isBlank()) 1 else 0, 5, 1), X360Look.Search(query, s(R.string.x360_search_hint)),
             onActivate = { a.search() }, sound = X360Sound.OPEN))
         val results = if (query.isBlank()) emptyList() else data.shown(LibraryFilter.All, query)
         if (query.isNotBlank() && results.isEmpty()) {

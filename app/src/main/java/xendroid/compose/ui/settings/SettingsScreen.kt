@@ -163,7 +163,7 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, links: SettingsLin
         add(XdSection(Ids.SUMMARY, stringResource(R.string.xd_set_summary), XdIcons.home, group = groupGeneral) {
             // Round 2: the Summary searches every tab, the results by tab.
             XdSearchField(panel.query, { panel.query = it }, stringResource(R.string.xd_set_search_everywhere),
-                Modifier.fillMaxWidth().widthIn(max = 560.dp).padding(bottom = 4.dp))
+                Modifier.fillMaxWidth().widthIn(max = 560.dp).padding(bottom = 4.dp), keyboardOnFocus = !Xd.controller)
             if (panel.query.isBlank()) Summary(vm, editing, gameValues, links, onToml = { tomlOpen = true }, onSection = { section = it }, panelLevel = panel)
             else XdSettingsPanel(editing, panel, pinned, onPinned, onOpenDrivers = links.onDrivers, onShowOverriding = { overridingOf = it },
                 onJump = jump, header = false)
