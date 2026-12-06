@@ -123,12 +123,18 @@ class MainActivity : ComponentActivity() {
         // A controller's Back: its B (A when swapped) turned into one, or a pad's own Back key.
         val padBack = translated.keyCode == KeyEvent.KEYCODE_BACK &&
             (code != null || event.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD))
-        if (!padBack) return super.dispatchKeyEvent(translated)
-        exitGuard.arm(if (event.keyCode == KeyEvent.KEYCODE_BUTTON_A) "A" else "B")
+        // The dashboard tells B from the device's own Back key by this, for as long as the key is being dispatched.
+        PadBack.fromButton = translated.keyCode == KeyEvent.KEYCODE_BACK && code != null
         try {
-            return super.dispatchKeyEvent(translated)
+            if (!padBack) return super.dispatchKeyEvent(translated)
+            exitGuard.arm(if (event.keyCode == KeyEvent.KEYCODE_BUTTON_A) "A" else "B")
+            try {
+                return super.dispatchKeyEvent(translated)
+            } finally {
+                exitGuard.disarm()
+            }
         } finally {
-            exitGuard.disarm()
+            PadBack.fromButton = false
         }
     }
 
@@ -285,4 +291,14 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+/**
+ * Whether the Back key being dispatched is a controller's B (A when the buttons are swapped) turned into Back by
+ * [MainActivity.dispatchKeyEvent], and not a key of the device's own. The dashboard opens the Guide with the device's
+ * own Back key, as a game's menu opens with it, and keeps B for going back; this is how it tells the two apart.
+ */
+object PadBack {
+    @Volatile
+    var fromButton = false
 }

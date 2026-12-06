@@ -652,7 +652,9 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
         xendroid.compose.ui.design.XdSkin.x360 = xendroid.compose.ui.x360.X360ExperienceStore.enabled(this)
         // L02: the interface mode chosen in the library; read once per game process.
         menuState.value = menuState.value.copy(
-            developer = xendroid.compose.settings.UiModeStore.read(this) == xendroid.compose.settings.UiMode.DEVELOPER)
+            developer = xendroid.compose.settings.UiModeStore.read(this) == xendroid.compose.settings.UiMode.DEVELOPER,
+            // The Xbox 360 Experience's menu in the Guide's layout, as it was left.
+            guide = xendroid.compose.ui.x360.X360ExperienceStore.inGameGuide(this))
         // What the game starts with for input (the Controls area's values): older builds' at once,
         // then the shared store's as soon as it is read.
         applyControlOptions(xendroid.compose.gamepad.ControlOptions.legacy(getSharedPreferences("touch_options", MODE_PRIVATE)))
@@ -1116,6 +1118,13 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     /** L06: P1's profile as the config names it (the core signed it in at boot); null = nobody. */
+    /** The picture of the player this game runs as, for the menu's Guide layout; null when they have none. */
+    private val menuPlayerPicture: Any? by lazy {
+        runCatching {
+            firstPlayerXuid()?.let { xendroid.compose.core.ProfilePaths.tile64Path(it) }?.takeIf { it.isFile }
+        }.getOrNull()
+    }
+
     private fun firstPlayerXuid(): String? {
         val handle = xendroid.compose.settings.ConfigStore(applicationContext).openLiveSnapshot()
         return try {
@@ -1763,8 +1772,11 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
 
                                         // U04: a stick or hat held on a menu keeps moving at the menu's pace.
                                         val heldDirection = if (panelNavPrev) -1 else if (panelNavNext) 1 else 0
-                                        if (heldDirection != 0) panelNav()?.let { nav ->
-                                            if (navRepeat.press(heldDirection, now)) movePanelSelection(nav, heldDirection)
+                                        if (heldDirection != 0) {
+                                            val nav = panelNav()
+                                            // A release the menu never saw (it was not open then) must not leave the list running.
+                                            if (nav == null) resetPanelNav()
+                                            else if (navRepeat.press(heldDirection, now)) movePanelSelection(nav, heldDirection)
                                         }
                                         // Round 2: held left or right on a menu row keeps changing its value.
                                         val heldAdjust = if (panelNavLeft) -1 else if (panelNavRight) 1 else 0
@@ -2102,6 +2114,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                                         onChoose = ::chooseMenuOption,
                                         onSet = ::setMenuValue,
                                         onSetDone = ::finishMenuValue,
+                                        onGuide = ::setMenuGuide,
                                         onLogChoice = ::chooseLogSession,
                                         onQuitChoice = ::chooseMenuQuit,
                                         slide = { menuSlide.progress.value },
@@ -2600,6 +2613,14 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
         val nav = panelNav()
 
         if (nav != null) {
+            // Y: the Xbox 360 Experience's menu, side bar or the Guide's layout.
+            if (menuState.value.open && !hasGuestPrompt() && xendroid.compose.ui.design.XdSkin.x360 &&
+                !menuState.value.confirmingQuit && !menuState.value.logPicker && keyCode == KeyEvent.KEYCODE_BUTTON_Y
+            ) {
+                if (event.repeatCount == 0) setMenuGuide(!menuState.value.guide)
+                consumedMenuKeys.add(identity)
+                return true
+            }
             if (menuState.value.open && !hasGuestPrompt() &&
                 !menuState.value.confirmingQuit && !menuState.value.logPicker &&
                 (keyCode == KeyEvent.KEYCODE_BUTTON_L1 || keyCode == KeyEvent.KEYCODE_BUTTON_R1)
@@ -3148,9 +3169,17 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
         // persistence, so opening the menu cannot silently overwrite either scope.
     }
 
+    /** The Xbox 360 Experience's menu as the Guide's layout ([on]) or as the side bar; the choice is kept for the next game. */
+    private fun setMenuGuide(on: Boolean) {
+        if (menuState.value.guide == on) return
+        menuState.value = menuState.value.copy(guide = on)
+        xendroid.compose.ui.x360.X360ExperienceStore.setInGameGuide(this, on)
+    }
+
     /** Opens the in-game menu; it pauses the game when the player keeps "Pause when the menu opens" on (round 2). */
     private fun openMenu() {
         gyroCamera.stop()
+        if (!menuState.value.open) resetPanelNav()
         if (menuState.value.open || hasGuestPrompt()) return
         releaseGuestInput()
         val pausedHere = pauseOnOpen.value && session.booted && !session.isPaused()
@@ -3454,7 +3483,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
             InGamePage.SESSION to listOf("${BuildConfig.VERSION_NAME}\n${gpuLabel.value.ifEmpty { "GPU information unavailable" }}"),
         )
         return InGameMenuModel(
-            values = values, gameName = loadingName, art = loadingArt.value, paused = menuPaused.value, status = menuStatus.value,
+            values = values, gameName = loadingName, art = loadingArt.value, player = menuPlayerPicture, paused = menuPaused.value, status = menuStatus.value,
             notes = notes, logSessions = menuLogSessions.value, savedChanges = if (autoSave.value) sessionChanges.intValue else 0,
             hudPreview = if (performanceOverlayEnabled.value) xendroid.compose.ui.ingame.HudPreview(hudDetail.value, hudMetrics.value, hudLook.value,
                 style, hudScaleNow) else null,
@@ -4409,6 +4438,15 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
     /** U04: the menu button layout (read once per game) and the pace of a held direction. */
     private val swapConfirm by lazy { xendroid.compose.gamepad.MenuButtonPrefs.swapConfirm(this) }
     private val navRepeat = xendroid.compose.gamepad.NavRepeat()
+
+    /** No direction held: a stick or hat that was let go while no menu was listening. */
+    private fun resetPanelNav() {
+        panelNavPrev = false
+        panelNavNext = false
+        panelNavLeft = false
+        panelNavRight = false
+        navRepeat.release()
+    }
 
     private var panelNavPrev = false
     private var panelNavNext = false

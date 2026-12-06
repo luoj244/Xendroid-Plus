@@ -234,7 +234,9 @@ internal fun X360TileView(
     }
     if (spec.look is X360Look.Avatar) {
         // The player has no tile: it stands on the page and the selection lifts it (X360SocialStage).
-        X360AvatarStage(spec.look, m, focused, onTap, onLongPress, modifier.size(width, height), leftEdge = m.left(cell))
+        // Taller than the page's cell by the room its feet stand in below it: while the page slides in the tile is
+        // faded, which draws it in a layer cut to its own size, and the feet (below the cell) were cut off with it.
+        X360AvatarStage(spec.look, m, focused, onTap, onLongPress, modifier.size(width, height * X360_STAGE_FOOT_ROOM), leftEdge = m.left(cell))
         return
     }
     X360FocusBox(focused, m, spec.look.spoken, onTap, onLongPress, modifier.size(width, height), pivotTop = cell.row == 0) {

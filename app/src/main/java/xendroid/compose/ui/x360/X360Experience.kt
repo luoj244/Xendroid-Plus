@@ -21,6 +21,7 @@ object X360ExperienceStore {
     /** Whether the experience is on (left out of a backup of its customizations). */
     internal const val KEY = "x360_experience"
     private const val SOUNDS = "x360_sounds"
+    private const val IN_GAME_GUIDE = "x360_ingame_guide"
 
     /** The startup sequence plays once per app start, and again each time the experience is turned on. */
     @Volatile
@@ -63,6 +64,10 @@ object X360ExperienceStore {
     fun soundsEnabled(context: Context): Boolean = prefs(context).getBoolean(SOUNDS, true)
     fun setSoundsEnabled(context: Context, enabled: Boolean) = prefs(context).edit { putBoolean(SOUNDS, enabled) }
     fun isSoundsKey(key: String?): Boolean = key == SOUNDS
+
+    /** The in-game menu drawn as the console's Guide (off by default: the side bar); it holds from one game to the next. */
+    fun inGameGuide(context: Context): Boolean = prefs(context).getBoolean(IN_GAME_GUIDE, false)
+    fun setInGameGuide(context: Context, on: Boolean) = prefs(context).edit { putBoolean(IN_GAME_GUIDE, on) }
 }
 
 /** The choice, followed as it changes (the side bar's switch, the dashboard's own tile). */

@@ -58,7 +58,9 @@ the game sheet, profiles, content, controls, drivers, dialogs and the in-game me
   console's sign-in page opens, with no sight of the dashboard in between (the startup fades out onto the page's
   floor, and the profiles are read while it plays), set out as it was: **sign in or out** and **Choose your profile** at the top right
   over a dark studio floor, and the profiles standing in a row on it, each as its own avatar (the plain figure for a
-  profile that has none) with its picture, whether it is signed in and its name written to the right of it. The one
+  profile that has none) with its picture, its name written to the right of it, and under the name a line with the library's games and how long that profile has
+  played. Nothing is written about who is signed in; choosing a profile writes a green **SIGNING IN** under its picture, with dots going after it
+  until the page has faded. The one
   selected floats, its writing rising with it; on a landscape screen the next profile stands half out of view at the
   right edge. The avatars use only a few of the console's animations here: the one selected does **Zing!** and ends
   floating, its last frame held for as long as it stays selected; the others are asleep (**Zzzzzzzzzz**, going
@@ -169,12 +171,18 @@ The files are copied into the app (`files/x360-custom`), so the originals can be
 These follow [DashX360](https://youtube.com/@zivvoz) by ZivvoZ, a fan-made Xbox 360 dashboard for
 Windows; they are written anew for Android, with none of DashX360's code or artwork.
 
-- **The Guide**: Back + Start together (or the Xbox / Home button where the pad sends it, or a tap
-  on the player in the top right, or on **Select + Start** in the legend along the foot of the dashboard) opens a panel over the dimmed dashboard: the player at its head,
+- **The Guide**: the device's **Back** key, the one that opens the menu in a game (or the Xbox / Home
+  button where the pad sends it, or Select + Start together, or a tap on the player in the top right,
+  or on **Back** in the legend along the foot of the dashboard) opens a panel over the dimmed dashboard: the player at its head,
   and three tabs. **games & apps** lists your last five games (A plays), then my games & apps, my
   pins and home; **profile** has who plays, phone as controller, controller test, controls and
   touch controls; **settings** has system, preferences, sounds on/off, standard interface and turn
-  off. Left / right or LB / RB change tab, up / down move, A chooses, B (or the chord again) closes.
+  off. The top right is the console's: the device's battery (four bars; red when nearly flat, green
+  while it charges) beside the ring of light, with the time under them. The neighbouring tabs' names
+  run down their strips, on the left as on the right.
+  Left / right or LB / RB change tab, up / down move, A chooses, B or Back (or the chord again) closes.
+  On the dashboard itself Back opens the Guide, so B is what goes back: from another channel to home,
+  where it asks to press again before leaving (a screen opened over the dashboard still takes Back as back).
   The chord works in either order, and Select or Start pressed alone do nothing on the dashboard:
   it takes them itself, because Android turns a gamepad button nobody handled into a confirm press
   (which launched the game under the cursor when Start came first).
@@ -254,11 +262,31 @@ The rest of the app follows the experience through its design system (`XdSkin` i
   chosen one holds sits on a dark-grey right side.
 - **The dashboard's grey backdrop** behind every page, a game's art only a faint wash over it.
 - **The in-game menu** (the side bar over a game), after the console's Metro guide: a charcoal band
-  across the top with the game's art, its name in light lowercase type, how it is and the figures,
-  a green rule under it; the categories as a white list down the left (the chosen one filled
-  green); and the rows of the chosen category on a grey right side, under its name in large light
-  type, as lighter-grey boxes with square pills and switches, the one the controller is on in a
-  white frame. In portrait, the categories are square tabs over the same grey rows.
+  across the top with the game's art, its name in light lowercase type, a small light (green while
+  the game runs, dim while it is paused) with how it is, the time at the right and the figures in
+  a darker strip under it (split by hairlines, a long one such as the driver's name cut short
+  and the strip fading at its edge while it scrolls), a green rule under it; the categories as a
+  white list down the left (the chosen one filled with a glossy green that fades in and out as the
+  choice moves); and the rows of the chosen category on a grey right side, under its name in
+  large light type, as lighter-grey boxes with square pills, switches and flat sliders (a bar
+  filled green up to a square handle), the one the controller is on in a white frame that eases
+  on and off. Each group has its name in light type with a hairline running on from it. Changing
+  category brings the name and rows in with a short rise and fade, and a slim bar down the right
+  edge shows where a long list is. In portrait, the categories are square tabs over the same
+  grey rows.
+  Under the categories (after the tabs in portrait) sits a switch, **xbox guide**, and Y does the
+  same with a controller: it redraws the same menu as the dashboard's Guide. The game's name, how
+  it is and the battery, ring and time (as in the dashboard's Guide) go across the top with the player's picture in the middle, the figures and
+  the kept changes in a line under them; the chosen category is a light column of lines (its name
+  up the side, the chosen line in green, nine showing at a time and the rest scrolled to) between
+  dark strips with the neighbouring categories' names (LB and RB go round); and the buttons run
+  along the foot. Every row is there as a line with its glyph and its value at the right: a switch
+  as a flat switch, a list as ‹ value › (the arrows are tappable), the chosen row of choices opens
+  its choices under its name, a slider is a bar under its name, and the groups' names, notes, the
+  HUD preview, More options, "this game" and the exit and log dialogs come with it. It is the same
+  menu drawn another way, so the buttons do what they do in the side bar. By touch the foot has
+  Continue, Exit game and the way back to the side bar, and a tap beside the blade closes it. The
+  choice is kept from one game to the next.
 - **Single-page screens** that have a summary (Game folders, About, Test controllers, Phone
   controller, Diagnostics, Compare runs): in landscape a white left side with a green tile of the
   screen's icon and the summary (what it is, the count, the filters, the games to compare), and the

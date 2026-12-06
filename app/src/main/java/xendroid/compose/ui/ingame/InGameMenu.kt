@@ -4,13 +4,17 @@ package xendroid.compose.ui.ingame
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -44,28 +49,38 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +89,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import kotlin.math.roundToInt
 import xendroid.compose.R
 import xendroid.compose.core.SessionLogs
 import xendroid.compose.ui.design.ButtonGlyph
@@ -93,6 +109,7 @@ import xendroid.compose.ui.design.XdSwitch
 import xendroid.compose.ui.design.XdText
 import xendroid.compose.ui.design.part
 import xendroid.compose.ui.panel.GuestPanelOption
+import xendroid.compose.ui.x360.GuideRing
 import xendroid.compose.ui.design.xdHeading
 import xendroid.compose.ui.design.xdRound
 import xendroid.compose.ui.design.xdRoundCorners
@@ -158,6 +175,8 @@ data class InGameMenuModel(
     val values: Map<InGameAction, MenuValue> = emptyMap(),
     val gameName: String? = null,
     val art: Any? = null,
+    /** The player's picture (the Guide layout shows it in the middle of its head); null when there is none. */
+    val player: Any? = null,
     val paused: Boolean = false,
     val status: List<MenuStat> = emptyList(),
     /** Lines under a category's rows (frame generation notes, phone controllers, the build). */
@@ -243,6 +262,8 @@ fun InGameMenu(
     modifier: Modifier = Modifier,
     /** A slider let go: what it changed is kept (the volume, for the game). */
     onSetDone: (InGameAction) -> Unit = {},
+    /** The Xbox 360 Experience's toggle between the side bar and the Guide's layout (the choice is in [InGameMenuState.guide]). */
+    onGuide: (Boolean) -> Unit = {},
     /** How far the menu has slid in (see [InGameMenuSlide]); read where it is drawn, so a frame of the slide does not redraw the rows. */
     slide: () -> Float = { 1f },
 ) {
@@ -282,8 +303,10 @@ fun InGameMenu(
         // The Xbox 360 Experience: the menu as the console's panels, light with a white left side
         // and (landscape) a grey right side for the rows; the standard look is unchanged.
         XdMetroPanelColors {
-        if (XdSkin.x360) MetroMenuPanel(panel, portrait, short, roomy, controller, state, model, scrollState, selectedRow,
-            onPage, onSelect, onAction, onAdjust, onChoose, onSet, onSetDone, onLogChoice, onQuitChoice) else {
+        if (XdSkin.x360 && state.guide) InGameGuide(state, model, maxWidth, maxHeight, controller, scrollState, selectedRow, slide,
+            onPage, onSelect, onAction, onAdjust, onChoose, onSet, onSetDone, onLogChoice, onQuitChoice, onGuide)
+        else if (XdSkin.x360) MetroMenuPanel(panel, portrait, short, roomy, controller, state, model, scrollState, selectedRow,
+            onPage, onSelect, onAction, onAdjust, onChoose, onSet, onSetDone, onLogChoice, onQuitChoice, onGuide) else {
         val c = Xd.colors
         Column(
             panel.clip(shape).background(c.solid(c.sheet))
@@ -364,6 +387,7 @@ private fun MetroMenuPanel(
     onSetDone: (InGameAction) -> Unit,
     onLogChoice: (Int) -> Unit,
     onQuitChoice: (Boolean) -> Unit,
+    onGuide: (Boolean) -> Unit,
 ) {
     val c = Xd.colors
     val dialog = state.confirmingQuit || state.logPicker
@@ -391,12 +415,12 @@ private fun MetroMenuPanel(
                     }
                 }
                 portrait -> Column(body) {
-                    MetroTabs(state, onPage)
+                    MetroTabs(state, onPage) { onGuide(true) }
                     MetroPane(state, model, scrollState, selectedRow, true, Modifier.weight(1f).fillMaxWidth(),
                         onSelect, onAction, onAdjust, onChoose, onSet, onSetDone)
                 }
                 else -> Row(body) {
-                    MetroRail(state, short, onPage)
+                    MetroRail(state, short, onPage) { onGuide(true) }
                     MetroPane(state, model, scrollState, selectedRow, short, Modifier.weight(1f).fillMaxHeight(),
                         onSelect, onAction, onAdjust, onChoose, onSet, onSetDone)
                 }
@@ -407,9 +431,10 @@ private fun MetroMenuPanel(
             if (controller) {
                 val swap = LocalSwapConfirm.current
                 Box(Modifier.fillMaxWidth().height(1.dp).background(MenuRule))
-                CHints(listOf(XdHint(if (swap) "B" else "A", stringResource(R.string.xd_hint_select)),
+                CHints(listOfNotNull(XdHint(if (swap) "B" else "A", stringResource(R.string.xd_hint_select)),
                     XdHint("◀/▶", stringResource(R.string.menu_hint_adjust)),
                     XdHint("LB/RB", stringResource(R.string.menu_hint_categories)),
+                    if (dialog) null else XdHint("Y", stringResource(R.string.menu_guide_toggle)) { onGuide(true) },
                     XdHint(if (swap) "A" else "B", stringResource(R.string.xd_close)) { onAction(InGameAction.RESUME) }),
                     Modifier.padding(horizontal = 14.dp), scrim = false, height = 30.dp)
             } else if (!dialog && portrait) {
@@ -427,23 +452,30 @@ private fun MetroMenuPanel(
 @Composable
 private fun MetroHead(model: InGameMenuModel, controller: Boolean, compactActions: Boolean, short: Boolean, onClose: () -> Unit,
                       onQuit: () -> Unit, onChanges: () -> Unit) {
+    // The clock sits at the right, as on the console's guide, when there is room for it: with the touch buttons
+    // beside the name (landscape) it stays in the line under the name instead.
+    val clock = model.clock?.takeIf { it.isNotBlank() }
+    val clockAside = clock != null && (controller || !compactActions)
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = if (short) 12.dp else 14.dp, vertical = if (short) 6.dp else 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxWidth().padding(horizontal = if (short) 12.dp else 14.dp, vertical = if (short) 7.dp else 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (model.art != null) AsyncImage(model.art, null,
-            Modifier.size(if (short) 28.dp else 32.dp, if (short) 36.dp else 42.dp).border(1.dp, Color.White.copy(alpha = 0.35f)),
+            Modifier.size(if (short) 30.dp else 36.dp, if (short) 40.dp else 48.dp).border(1.dp, Color.White.copy(alpha = 0.45f)),
             contentScale = ContentScale.Crop)
         Column(Modifier.weight(1f)) {
             Text(xdHeading(model.gameName ?: stringResource(R.string.app_name)),
-                style = XdText.h2.copy(fontSize = if (short) 16.sp else 19.sp, fontWeight = FontWeight.Light), color = Color.White,
+                style = XdText.h2.copy(fontSize = if (short) 17.sp else 21.sp, fontWeight = FontWeight.Light), color = Color.White,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val subtitle = listOfNotNull(
-                stringResource(if (model.paused) R.string.xd_menu_paused else R.string.xd_menu_running),
-                model.clock?.takeIf { it.isNotBlank() },
-            ).joinToString(" · ")
-            Text(subtitle, style = XdText.small, color = MenuBandSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val state = stringResource(if (model.paused) R.string.xd_menu_paused else R.string.xd_menu_running)
+            val subtitle = if (clockAside) state else listOfNotNull(state, clock).joinToString(" · ")
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // The console's little light: green while the game runs, dim while it is paused.
+                Box(Modifier.size(7.dp).background(if (model.paused) MenuBandSoft.copy(alpha = 0.6f) else MenuGreen))
+                Text(subtitle, style = XdText.small, color = MenuBandSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
+        if (clockAside && clock != null) Text(clock, style = XdText.label.copy(fontSize = 16.sp, fontWeight = FontWeight.Light), color = Color.White.copy(alpha = 0.92f), maxLines = 1)
         if (compactActions && model.savedChanges > 0) {
             Row(
                 Modifier.height(32.dp).background(Color.White.copy(alpha = 0.14f)).clickable(onClick = onChanges).padding(horizontal = 10.dp),
@@ -461,53 +493,90 @@ private fun MetroHead(model: InGameMenuModel, controller: Boolean, compactAction
 /** The figures (FPS, frame time, temperatures…) as a darker strip under the head. */
 @Composable
 private fun MetroStatus(status: List<MenuStat>) {
+    val scroll = rememberScrollState()
     Row(
-        Modifier.fillMaxWidth().background(MenuStrip).horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().background(MenuStrip)
+            // A fade at the right edge while there is more to scroll to (the driver's name is long).
+            .drawWithContent {
+                drawContent()
+                if (scroll.canScrollForward) {
+                    val fade = 36.dp.toPx()
+                    drawRect(Brush.horizontalGradient(listOf(Color.Transparent, MenuStrip), startX = size.width - fade, endX = size.width),
+                        topLeft = Offset(size.width - fade, 0f), size = Size(fade, size.height))
+                }
+            }
+            .horizontalScroll(scroll).padding(horizontal = 14.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        for (s in status) {
+        status.forEachIndexed { index, s ->
+            if (index > 0) Box(Modifier.width(1.dp).height(10.dp).background(Color.White.copy(alpha = 0.18f)))
             Text(buildAnnotatedString {
                 s.label?.let { append(it); append(' ') }
                 withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color.White)) { append(s.value) }
                 s.unit?.let { append(' '); append(it) }
-            }, style = XdText.small, color = MenuBandSoft, maxLines = 1)
+            }, style = XdText.small, color = MenuBandSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 220.dp))
         }
     }
 }
 
 /** Landscape: the categories as a white list, the chosen one filled green, in lowercase light type. (LB / RB are in the legend.) */
 @Composable
-private fun MetroRail(state: InGameMenuState, short: Boolean, onPage: (InGamePage) -> Unit) {
+private fun MetroRail(state: InGameMenuState, short: Boolean, onPage: (InGamePage) -> Unit, onGuide: () -> Unit) {
     val c = Xd.colors
     Column(
-        Modifier.width(if (short) 132.dp else 150.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
+        Modifier.width(if (short) 136.dp else 156.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         for (page in InGamePage.entries) {
             val selected = page == state.page
             Row(
-                Modifier.fillMaxWidth().height(if (short) 36.dp else 42.dp).background(if (selected) c.acc else Color.Transparent)
-                    .clickable(role = Role.Tab) { onPage(page) }.semantics { this.selected = selected }.padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.fillMaxWidth().height(if (short) 38.dp else 44.dp).metroTabFill(selected)
+                    .clickable(role = Role.Tab) { onPage(page) }.semantics { this.selected = selected }.padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
             ) {
-                Icon(page.icon(), null, Modifier.size(18.dp), tint = if (selected) c.onAcc else c.fg3)
+                Icon(page.icon(), null, Modifier.size(20.dp), tint = if (selected) c.onAcc else c.fg3)
                 Text(xdHeading(page.label()), style = XdText.label.copy(fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
                     color = if (selected) c.onAcc else c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        // Not a category: the switch to the Guide's layout, set apart under them by a hairline.
+        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp).height(1.dp).background(MenuRule))
+        Row(
+            Modifier.fillMaxWidth().height(if (short) 38.dp else 44.dp)
+                .clickable(role = Role.Button, onClick = onGuide).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
+        ) {
+            GuideRing(20.dp, idle = c.fg3.copy(alpha = 0.5f))
+            Text(xdHeading(stringResource(R.string.menu_guide_toggle)), style = XdText.label.copy(fontSize = 15.sp),
+                color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
+}
+
+/**
+ * The chosen category's fill: the green, a little lighter at the top (the console's glossy tab). It fades
+ * in and out as the choice moves, so switching category reads as a move and not a jump.
+ */
+@Composable
+private fun Modifier.metroTabFill(selected: Boolean): Modifier {
+    val c = Xd.colors
+    val amount by animateFloatAsState(if (selected) 1f else 0f, tween(durationMillis = 150), label = "metroTab")
+    val top = lerp(c.acc, Color.White, 0.16f)
+    val bottom = c.acc
+    return drawBehind { if (amount > 0f) drawRect(Brush.verticalGradient(listOf(top, bottom)), alpha = amount) }
 }
 
 /** Portrait: the same list as a row of square tabs along the top. */
 @Composable
-private fun MetroTabs(state: InGameMenuState, onPage: (InGamePage) -> Unit) {
+private fun MetroTabs(state: InGameMenuState, onPage: (InGamePage) -> Unit, onGuide: () -> Unit) {
     val c = Xd.colors
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         for (page in InGamePage.entries) {
             val selected = page == state.page
             Row(
-                Modifier.height(40.dp).background(if (selected) c.acc else Color.Transparent)
+                Modifier.height(40.dp).metroTabFill(selected)
                     .clickable(role = Role.Tab) { onPage(page) }.semantics { this.selected = selected }.padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -515,6 +584,14 @@ private fun MetroTabs(state: InGameMenuState, onPage: (InGamePage) -> Unit) {
                 Text(xdHeading(page.label()), style = XdText.label.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
                     color = if (selected) c.onAcc else c.fg, maxLines = 1)
             }
+        }
+        // After the categories: the switch to the Guide's layout.
+        Row(
+            Modifier.height(40.dp).clickable(role = Role.Button, onClick = onGuide).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            GuideRing(18.dp, idle = c.fg3.copy(alpha = 0.5f))
+            Text(xdHeading(stringResource(R.string.menu_guide_toggle)), style = XdText.label, color = c.fg, maxLines = 1)
         }
     }
 }
@@ -537,10 +614,34 @@ private fun MetroPane(
 ) {
     XdMetroPanelColors(grey = true) {
         val g = Xd.colors
-        Column(modifier.background(MenuPane).padding(horizontal = 12.dp).padding(top = 6.dp)) {
-            if (!short) Text(xdHeading(state.page.label()), style = XdText.h2.copy(fontSize = 20.sp, fontWeight = FontWeight.Light), color = g.fg,
-                maxLines = 1, modifier = Modifier.padding(start = 2.dp, bottom = 6.dp))
-            Rows(state, model, scrollState, selectedRow, Modifier.weight(1f).fillMaxWidth(), onSelect, onAction, onAdjust, onChoose, onSet, onSetDone)
+        // The category's name and rows ease in when the category changes (a little rise and fade), so
+        // switching reads as a change of page and not a jump.
+        val arrive = remember(state.page) { Animatable(0f) }
+        LaunchedEffect(state.page) { arrive.animateTo(1f, tween(durationMillis = 190, easing = MenuSlideIn)) }
+        Box(
+            modifier.background(MenuPane)
+                // A slim scroll bar down the right edge when the rows run past the pane (the maximum is unknown until the first layout).
+                .drawWithContent {
+                    drawContent()
+                    val max = scrollState.maxValue
+                    if (max in 1 until Int.MAX_VALUE) {
+                        val h = size.height
+                        val bar = (h * h / (h + max)).coerceAtLeast(24.dp.toPx())
+                        val y = (h - bar) * (scrollState.value.toFloat() / max)
+                        drawRect(Color.White.copy(alpha = 0.3f), Offset(size.width - 4.dp.toPx(), y), Size(2.dp.toPx(), bar))
+                    }
+                },
+        ) {
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(top = 6.dp).graphicsLayer {
+                    alpha = arrive.value
+                    translationY = (1f - arrive.value) * 10.dp.toPx()
+                },
+            ) {
+                if (!short) Text(xdHeading(state.page.label()), style = XdText.h2.copy(fontSize = 20.sp, fontWeight = FontWeight.Light), color = g.fg,
+                    maxLines = 1, modifier = Modifier.padding(start = 2.dp, bottom = 6.dp))
+                Rows(state, model, scrollState, selectedRow, Modifier.weight(1f).fillMaxWidth(), onSelect, onAction, onAdjust, onChoose, onSet, onSetDone)
+            }
         }
     }
 }
@@ -694,7 +795,7 @@ private fun Rows(
 
 /** Round 2: the HUD as set now, over a dark stand-in for the game, with steady sample figures. */
 @Composable
-private fun HudPreviewBox(preview: HudPreview) {
+internal fun HudPreviewBox(preview: HudPreview) {
     val shape = xdRound(12.dp)
     val sample = remember {
         xendroid.compose.HudSample(fps = 60.0, frameMs = 16.7, submissionsPerSecond = 60.0, cpu = 42f, gpu = 76, ramUsed = 6_600_000_000L,
@@ -722,8 +823,14 @@ private fun HudPreviewBox(preview: HudPreview) {
 
 @Composable
 private fun GroupHead(text: String, first: Boolean) {
-    if (XdSkin.x360) Text(text.lowercase(), style = XdText.label.copy(fontSize = 15.sp, fontWeight = FontWeight.Light), color = Xd.colors.fg2,
-        modifier = Modifier.padding(start = 2.dp, top = if (first) 0.dp else 12.dp, bottom = 2.dp))
+    if (XdSkin.x360) Row(
+        Modifier.fillMaxWidth().padding(start = 2.dp, top = if (first) 0.dp else 12.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(text.lowercase(), style = XdText.label.copy(fontSize = 15.sp, fontWeight = FontWeight.Light), color = Xd.colors.fg2)
+        // A hairline carries the title across, as under the console's section names.
+        Box(Modifier.weight(1f).height(1.dp).background(Xd.colors.fg.copy(alpha = 0.16f)))
+    }
     else Text(text.uppercase(), style = XdText.cardHead.copy(fontSize = 10.5.sp), color = Xd.colors.fg3,
         modifier = Modifier.padding(start = 4.dp, top = if (first) 0.dp else 10.dp, bottom = 2.dp))
 }
@@ -749,13 +856,16 @@ private fun MenuRow(
     val kind = action.kind
     // Pills, chips and the slider take their own taps; the other rows act on a tap anywhere.
     val tappable = kind == RowKind.TOGGLE || kind == RowKind.CYCLE || kind == RowKind.BUTTON
+    // The highlight eases onto the row the controller moves to (and off the one it leaves) instead of snapping.
+    val pick by animateFloatAsState(if (selected) 1f else 0f, tween(durationMillis = 110), label = "menuRow")
+    val lit = c.acc.copy(alpha = if (XdSkin.x360) 0.4f else 0.2f).compositeOver(c.solid(c.s1))
     Column(
         modifier.fillMaxWidth().heightIn(min = 46.dp)
             // U02: the controller's highlight is the screen reader's "selected", for the row and its title.
             .semantics(mergeDescendants = true) { this.selected = selected }
             .clip(shape)
-            .background(if (selected) c.acc.copy(alpha = if (XdSkin.x360) 0.4f else 0.2f).compositeOver(c.solid(c.s1)) else c.s1)
-            .then(if (selected) Modifier.border(2.dp, if (XdSkin.x360) c.fg else c.acc, shape) else Modifier)
+            .background(lerp(c.s1, lit, pick))
+            .then(if (pick > 0.01f) Modifier.border(2.dp, (if (XdSkin.x360) c.fg else c.acc).copy(alpha = pick), shape) else Modifier)
             .then(if (tappable) Modifier.clickable(enabled = value.enabled, role = Role.Button, onClick = onClick) else Modifier)
             .alpha(if (value.enabled) 1f else 0.45f)
             .padding(horizontal = 14.dp, vertical = 9.dp),
@@ -779,7 +889,8 @@ private fun MenuRow(
                     Box(Modifier.weight(1f)) { TitleLine(title, value.copy(text = null), danger) }
                     value.text?.let { Text(it, style = XdText.mono.copy(fontSize = 12.5.sp), color = c.fg) }
                 }
-                Slider(value = value.fraction, onValueChange = onSet, onValueChangeFinished = onSetDone, steps = value.steps, enabled = value.enabled,
+                if (XdSkin.x360) MetroSlider(value.fraction, value.steps, value.enabled, onSet, onSetDone, Modifier.fillMaxWidth().height(26.dp))
+                else Slider(value = value.fraction, onValueChange = onSet, onValueChangeFinished = onSetDone, steps = value.steps, enabled = value.enabled,
                     modifier = Modifier.fillMaxWidth().height(26.dp),
                     colors = SliderDefaults.colors(thumbColor = c.acc, activeTrackColor = c.acc, inactiveTrackColor = c.solid(c.s4),
                         activeTickColor = c.onAcc.copy(alpha = 0.4f), inactiveTickColor = c.fg3.copy(alpha = 0.4f)))
@@ -801,6 +912,61 @@ private fun MenuRow(
     }
 }
 
+/**
+ * The Xbox 360 Experience's slider: a flat bar filled green up to a square handle, a tick at each stop. A
+ * touch (or a drag) sets the value; [onDone] runs when the finger lifts. A controller never reaches it: the
+ * host adjusts the value from ←→ and passes the new [fraction] back.
+ */
+@Composable
+internal fun MetroSlider(
+    fraction: Float, steps: Int, enabled: Boolean, onChange: (Float) -> Unit, onDone: () -> Unit, modifier: Modifier,
+    /** The bar, what is filled, and the handle: the pane's by default; the Guide's rows (light, or green when chosen) pass their own. */
+    track: Color = Xd.colors.solid(Xd.colors.s4), fill: Color = Xd.colors.acc, handle: Color = Xd.colors.fg,
+) {
+    val change by rememberUpdatedState(onChange)
+    val done by rememberUpdatedState(onDone)
+    val stops = steps + 1
+    fun snap(f: Float): Float {
+        val x = f.coerceIn(0f, 1f)
+        return if (steps > 0) (x * stops).roundToInt() / stops.toFloat() else x
+    }
+    val shown = fraction.coerceIn(0f, 1f)
+    Box(
+        modifier
+            .semantics {
+                progressBarRangeInfo = ProgressBarRangeInfo(shown, 0f..1f, steps)
+                setProgress { target -> change(snap(target)); done(); true }
+            }
+            .pointerInput(enabled, steps) {
+                if (!enabled) return@pointerInput
+                val handleW = 6.dp.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val usable = (size.width - handleW).coerceAtLeast(1f)
+                    fun at(x: Float) = snap((x - handleW / 2f) / usable)
+                    change(at(down.position.x))
+                    down.consume()
+                    drag(down.id) { move -> change(at(move.position.x)); move.consume() }
+                    done()
+                }
+            }
+            .drawBehind {
+                val bar = 8.dp.toPx()
+                val top = (size.height - bar) / 2f
+                val handleW = 6.dp.toPx()
+                val handleH = 22.dp.toPx()
+                val x = handleW / 2f + shown * (size.width - handleW)
+                drawRect(track, Offset(0f, top), Size(size.width, bar))
+                drawRect(fill, Offset(0f, top), Size(x, bar))
+                if (steps in 1..40) for (i in 1..steps) {
+                    val tx = handleW / 2f + i / stops.toFloat() * (size.width - handleW)
+                    drawRect(Color.Black.copy(alpha = 0.28f), Offset(tx - 1.dp.toPx(), top), Size(2.dp.toPx(), bar))
+                }
+                drawRect(handle, Offset(x - handleW / 2f, (size.height - handleH) / 2f), Size(handleW, handleH))
+            },
+    )
+}
+
 /** The title, "this game" when the value is the game's own, and (switches, buttons) the line under it. */
 @Composable
 private fun TitleLine(title: String, value: MenuValue, danger: Boolean, under: Boolean = false) {
@@ -809,8 +975,11 @@ private fun TitleLine(title: String, value: MenuValue, danger: Boolean, under: B
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = XdText.label, color = if (danger) c.dangerText else c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false))
-            if (value.own) Text(stringResource(R.string.menu_tag_game), style = XdText.tiny.copy(fontWeight = FontWeight.Bold), color = c.acc,
-                modifier = Modifier.clip(xdRound(6.dp)).background(c.acc.copy(alpha = 0.14f)).padding(horizontal = 6.dp, vertical = 2.dp))
+            // On the Xbox 360 Experience's rows (green when chosen) a green tag vanishes: light words on a dark chip read on both.
+            if (value.own) Text(stringResource(R.string.menu_tag_game), style = XdText.tiny.copy(fontWeight = FontWeight.Bold),
+                color = if (XdSkin.x360) c.fg else c.acc,
+                modifier = Modifier.clip(xdRound(6.dp)).background(if (XdSkin.x360) Color.Black.copy(alpha = 0.28f) else c.acc.copy(alpha = 0.14f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp))
         }
         if (under) value.text?.let { Text(it, style = XdText.small, color = c.fg3, maxLines = 2, overflow = TextOverflow.Ellipsis) }
     }
@@ -887,7 +1056,7 @@ private fun MenuNote(text: String, modifier: Modifier = Modifier) {
     Text(text, style = XdText.note, color = Xd.colors.fg3, modifier = modifier)
 }
 
-private fun InGamePage.icon(): ImageVector = when (this) {
+internal fun InGamePage.icon(): ImageVector = when (this) {
     InGamePage.GRAPHICS -> XdIcons.image
     InGamePage.SYSTEM -> XdIcons.bolt
     InGamePage.HUD -> XdIcons.hud
@@ -896,7 +1065,7 @@ private fun InGamePage.icon(): ImageVector = when (this) {
 }
 
 @Composable
-private fun InGamePage.label(): String = stringResource(
+internal fun InGamePage.label(): String = stringResource(
     when (this) {
         InGamePage.GRAPHICS -> R.string.menu_tab_graphics
         InGamePage.SYSTEM -> R.string.menu_tab_system

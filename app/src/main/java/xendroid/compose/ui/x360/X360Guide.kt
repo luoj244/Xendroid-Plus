@@ -1,5 +1,10 @@
 package xendroid.compose.ui.x360
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
 import android.os.SystemClock
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
@@ -27,10 +32,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -40,6 +47,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -64,6 +72,7 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import xendroid.compose.R
@@ -92,10 +101,10 @@ internal class X360GuideItem(
 internal class X360GuideTab(val label: String, val items: List<X360GuideItem>, val isPlayer: Boolean = false)
 
 /**
- * The Guide, opened from anywhere on the dashboard with Back + Start (or the Xbox / Home button,
- * where the controller sends it, or a tap on the player in the corner), laid out as the console's
- * blade over the dimmed dashboard: the guide's name, the player's tile and the clock across the
- * top; under them the player's tab in the middle, a light column of lines with the chosen one in
+ * The Guide, opened from anywhere on the dashboard with the Back key (or Select + Start, the Xbox / Home
+ * button where the controller sends it, or a tap on the player in the corner), laid out as the console's
+ * blade over the dimmed dashboard: the guide's name, the player's tile, and the battery and ring with
+ * the clock under them across the top; under them the player's tab in the middle, a light column of lines with the chosen one in
  * green and the player's name up its side, and the neighbouring tabs as dark strips either side
  * with their names turned on end; the buttons along the foot. Left and right (or LB / RB) change
  * tab, up and down move, A chooses, B or Back + Start again closes it. An original recreation of
@@ -212,13 +221,13 @@ internal fun X360Guide(
         ) {
             GuideHead(m, rememberClockText(), profileName, profileLine, profilePicture)
             Row(Modifier.fillMaxWidth().height(m.px(bodyH))) {
-                // The tab before this one, its name up the strip.
-                GuideStrip(m, tabs.getOrNull(tab - 1)?.let(headingOf), strip, readsUp = true) { toTab(tab - 1) }
+                // The tab before this one, its name down the strip as the next one's is.
+                GuideStrip(m, tabs.getOrNull(tab - 1)?.let(headingOf), strip, readsUp = false) { toTab(tab - 1) }
                 Row(Modifier.weight(1f).fillMaxHeight().background(GuidePaper)) {
                     Box(Modifier.width(m.px(54f)).fillMaxHeight().background(GuideSpine), contentAlignment = Alignment.TopCenter) {
                         GuideVerticalText(
                             headingOf(tabs[tab]).capitalized(), x360Style(m.px(24f).coerceAtLeast(13.dp), FontWeight.SemiBold),
-                            X360Colors.ink, readsUp = true, modifier = Modifier.padding(top = m.px(14f)),
+                            X360Colors.ink, readsUp = false, modifier = Modifier.padding(top = m.px(14f)),
                         )
                     }
                     Column(Modifier.weight(1f).fillMaxHeight().padding(vertical = m.px(10f))) {
@@ -258,11 +267,11 @@ internal fun X360Guide(
 /** The lines a tab shows at most: the blade is as tall as its fullest tab. */
 private const val GUIDE_ROWS = 9
 
-private val GuidePaper = Color(0xFFE9ECEB)
-private val GuideSpine = Color(0xFFD5D9D8)
+internal val GuidePaper = Color(0xFFE9ECEB)
+internal val GuideSpine = Color(0xFFD5D9D8)
 
 /** Upper-case first letter, as the guide writes its names (the rest of the dashboard writes them in lower case). */
-private fun String.capitalized(): String = replaceFirstChar { it.uppercase() }
+internal fun String.capitalized(): String = replaceFirstChar { it.uppercase() }
 
 /** The top of the blade: the guide's name, the player's tile in the middle, the ring and the time. */
 @Composable
@@ -278,20 +287,95 @@ private fun GuideHead(m: X360Metrics, clock: String, profileName: String, profil
             Modifier.align(Alignment.Center).size(m.px(52f)).border(m.px(2f).coerceAtLeast(1.dp), Color.White)
                 .semantics { contentDescription = "$profileName, $profileLine" },
         )
-        Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(m.px(12f)), verticalAlignment = Alignment.CenterVertically) {
-            GuideRing(m.px(26f))
-            Text(clock, style = x360Style(m.px(22f).coerceAtLeast(12.dp), FontWeight.Light).copy(shadow = shade), color = Color.White, maxLines = 1)
-        }
+        GuideCorner(m, clock, Modifier.align(Alignment.CenterEnd))
     }
 }
 
-/** The console's ring of light: four arcs, the player's quarter lit. */
+/**
+ * The top right of the blade as the console draws it: the battery and the ring of light, the time under them. The battery is the
+ * device's own, and is left out where the device does not say.
+ */
 @Composable
-private fun GuideRing(diameter: Dp) {
+internal fun GuideCorner(m: X360Metrics, clock: String?, modifier: Modifier = Modifier) {
+    val shade = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 4f)
+    val battery = rememberGuideBattery()
+    Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(m.px(2f))) {
+        Row(horizontalArrangement = Arrangement.spacedBy(m.px(9f)), verticalAlignment = Alignment.CenterVertically) {
+            battery?.let { GuideBatteryIcon(m, it) }
+            GuideRing(m.px(24f))
+        }
+        if (!clock.isNullOrBlank()) Text(
+            clock, style = x360Style(m.px(18f).coerceAtLeast(11.dp), FontWeight.Light).copy(shadow = shade),
+            color = Color.White, maxLines = 1,
+        )
+    }
+}
+
+/** The device's battery: its charge in percent, and whether it is on a charger. */
+internal class GuideBattery(val percent: Int, val charging: Boolean)
+
+/** The battery as the console's pad shows it: a case with four bars, red when nearly flat, green while it charges. */
+@Composable
+private fun GuideBatteryIcon(m: X360Metrics, battery: GuideBattery) {
+    // One bar to a quarter: 1 up to 25 %, 4 above 75 %.
+    val bars = if (battery.percent <= 5) 0 else ((battery.percent + 24) / 25).coerceIn(1, 4)
+    val color = when {
+        battery.charging -> Color(0xFF6CC24A)
+        battery.percent <= 15 -> Color(0xFFE04A3F)
+        else -> Color.White
+    }
+    val description = stringResource(R.string.x360_guide_battery, battery.percent)
+    Canvas(Modifier.size(m.px(34f), m.px(15f)).semantics { contentDescription = description }) {
+        val line = (size.height * 0.1f).coerceAtLeast(1f)
+        val nub = size.width * 0.07f
+        val bodyW = size.width - nub - line / 2f
+        drawRoundRect(
+            color = color, topLeft = Offset(line / 2f, line / 2f), size = Size(bodyW - line / 2f, size.height - line),
+            cornerRadius = CornerRadius(size.height * 0.16f), style = Stroke(line),
+        )
+        drawRect(color, Offset(size.width - nub, size.height * 0.32f), Size(nub, size.height * 0.36f))
+        val pad = line * 2.2f
+        val gap = line * 1.3f
+        val barW = (bodyW - pad * 2f - gap * 3f) / 4f
+        for (i in 0 until bars) drawRect(
+            color, Offset(pad + i * (barW + gap), pad), Size(barW, size.height - pad * 2f),
+        )
+    }
+}
+
+/** The device's battery, kept up to date while the Guide is on screen; null where the device gives no reading. */
+@Composable
+internal fun rememberGuideBattery(): GuideBattery? {
+    val context = LocalContext.current
+    var battery by remember { mutableStateOf<GuideBattery?>(null) }
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) { battery = readGuideBattery(intent) }
+        }
+        // A sticky broadcast: the registration itself returns the latest reading.
+        battery = readGuideBattery(
+            ContextCompat.registerReceiver(context, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED),
+        )
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+    return battery
+}
+
+private fun readGuideBattery(intent: Intent?): GuideBattery? {
+    intent ?: return null
+    val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+    val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+    if (level < 0 || scale <= 0) return null
+    return GuideBattery((level * 100 / scale).coerceIn(0, 100), intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)
+}
+
+/** The console's ring of light: four arcs, the player's quarter lit ([idle] the other three: pale on the dark, darker on a light ground). */
+@Composable
+internal fun GuideRing(diameter: Dp, idle: Color = Color.White.copy(alpha = 0.32f)) {
     Canvas(Modifier.size(diameter)) {
         val w = size.minDimension * 0.2f
         for (i in 0 until 4) drawArc(
-            color = if (i == 0) X360Colors.green else Color.White.copy(alpha = 0.32f),
+            color = if (i == 0) X360Colors.green else idle,
             startAngle = -165f + i * 90f, sweepAngle = 60f, useCenter = false,
             topLeft = Offset(w / 2f, w / 2f), size = Size(size.width - w, size.height - w), style = Stroke(w),
         )
@@ -300,7 +384,7 @@ private fun GuideRing(diameter: Dp) {
 
 /** A neighbouring tab: a dark strip with its name turned on end, a tap goes to it; empty past the last tab. */
 @Composable
-private fun GuideStrip(m: X360Metrics, label: String?, width: Float, readsUp: Boolean, onTap: () -> Unit) {
+internal fun GuideStrip(m: X360Metrics, label: String?, width: Float, readsUp: Boolean, onTap: () -> Unit) {
     Box(
         Modifier.width(m.px(width)).fillMaxHeight()
             .background(if (label == null) Brush.verticalGradient(listOf(Color(0xFF2E3231), Color(0xFF2E3231)))
@@ -314,7 +398,7 @@ private fun GuideStrip(m: X360Metrics, label: String?, width: Float, readsUp: Bo
 
 /** [text] turned on end: reading upward, or downward; its box is the turned one, and it ends with an ellipsis where the height runs out. */
 @Composable
-private fun GuideVerticalText(text: String, style: TextStyle, color: Color, readsUp: Boolean, modifier: Modifier = Modifier) {
+internal fun GuideVerticalText(text: String, style: TextStyle, color: Color, readsUp: Boolean, modifier: Modifier = Modifier) {
     Text(
         text, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
         modifier = modifier.layout { measurable, constraints ->
@@ -350,7 +434,7 @@ private fun GuideLegend(m: X360Metrics) {
 }
 
 @Composable
-private fun GuideHint(m: X360Metrics, button: String, label: String) {
+internal fun GuideHint(m: X360Metrics, button: String, label: String) {
     val color = when (button) { "A" -> Color(0xFF4C9A2A); "B" -> Color(0xFFC1372F); "X" -> Color(0xFF2F63B8); else -> Color(0xFFC9A227) }
     Row(horizontalArrangement = Arrangement.spacedBy(m.px(8f)), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(m.px(26f)).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {

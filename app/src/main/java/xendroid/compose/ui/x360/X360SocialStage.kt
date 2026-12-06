@@ -55,6 +55,12 @@ import kotlin.math.cos
  * it; A opens the profiles and X the settings where the avatar is chosen.
  */
 
+/**
+ * How much taller than its cell the stage is made, so the figure's feet (which stand below the cell) are inside the
+ * stage's own bounds, where a faded layer does not cut them off.
+ */
+internal const val X360_STAGE_FOOT_ROOM = 1.15f
+
 /** The cover behind a small game picture, until it loads. */
 private val CoverBase = Color(0xFFC9CECD)
 
@@ -78,6 +84,8 @@ internal fun X360AvatarStage(
     LaunchedEffect(present) { if (present) stage.socialEntered = true }
     // While it runs in (each time: a new avatar on the page runs in again) it is in front of every tile, a selected
     // one too (that is lifted above the rest, and the figure would run behind it): until it has stopped in its place.
+    // At rest it still stands above the plain tiles (z 1 against 0): its feet reach below its own cell, and a tile
+    // laid after it would otherwise cover them for the moment before the run-in starts, or whenever it does not run.
     var running by remember { mutableStateOf(false) }
     // Up on a spring when selected, swelling slowly while it hovers; read while drawing, so it never recomposes the page.
     val lift = rememberX360Lift(focused, pressed)
@@ -92,9 +100,10 @@ internal fun X360AvatarStage(
     val text = X360Colors.text
     val soft = text.copy(alpha = 0.82f)
 
-    BoxWithConstraints(modifier.zIndex(if (running) 3f else if (focused) 2f else 0f)) {
+    BoxWithConstraints(modifier.zIndex(if (running) 3f else if (focused) 2f else 1f)) {
         val w = maxWidth
-        val h = maxHeight
+        // The box is taller than the cell by X360_STAGE_FOOT_ROOM: the cell's own height is what the page is laid out in.
+        val h = maxHeight / X360_STAGE_FOOT_ROOM
         val wide = w > h * 1.2f
         // Where the figure stands: its head a little below the top of the page, its feet (on the landscape
         // page) a little below the foot of the green tiles, as the console stood it.

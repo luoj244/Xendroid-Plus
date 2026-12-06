@@ -198,6 +198,8 @@ data class InGameMenuState(
     val advanced: Set<InGamePage> = emptySet(),
     /** Round 2: the chip under the controller's cursor in a [RowKind.MULTI] row. */
     val chip: Int = 0,
+    /** The Xbox 360 Experience's menu drawn as the console's Guide (the toggle under the categories, or Y) and not as the side bar. */
+    val guide: Boolean = false,
 ) {
     /** The category's options as shown, what hardware navigation moves through: the common ones in
      *  their groups, then [InGameAction.MORE_OPTIONS] when the category has advanced ones, then

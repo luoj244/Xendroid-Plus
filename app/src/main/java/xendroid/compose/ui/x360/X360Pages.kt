@@ -38,12 +38,13 @@ internal class X360PageActions(
 )
 
 /** "42 games · 3 h 05 min played": the player's line, in the header and on the social channel. */
-internal fun x360ProfileLine(res: Resources, data: LibraryData): String {
-    val n = data.games.size
-    val played = data.activity.values.sumOf { it.playedMs }
-    return res.getString(R.string.x360_profile_line, res.getQuantityString(R.plurals.x360_games, n, n),
-        res.getString(R.string.x360_played, formatPlayTime(played)))
-}
+internal fun x360ProfileLine(res: Resources, data: LibraryData): String =
+    x360ProfileLine(res, data.games.size, data.activity.values.sumOf { it.playedMs })
+
+/** The same line for [games] games and [playedMs] of play: what the sign-in page writes under each name. */
+internal fun x360ProfileLine(res: Resources, games: Int, playedMs: Long): String =
+    res.getString(R.string.x360_profile_line, res.getQuantityString(R.plurals.x360_games, games, games),
+        res.getString(R.string.x360_played, formatPlayTime(playedMs)))
 
 /**
  * The channels and their tiles, laid on the 2012 grid of five columns by three rows: a large tile

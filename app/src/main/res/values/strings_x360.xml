@@ -144,6 +144,9 @@
     <string name="x360_guide_games">games &amp; apps</string>
     <string name="x360_guide_title">Xbox Guide</string>
     <string name="x360_guide_tabs">tabs</string>
+    <string name="x360_guide_battery">battery %1$d%%</string>
+    <string name="menu_guide_toggle">xbox guide</string>
+    <string name="menu_guide_classic">side bar</string>
     <string name="x360_tile_title">Customize %1$s</string>
     <string name="x360_tile_sub">A picture and a name of your own for this tile; it still opens the same thing.</string>
     <string name="x360_tile_name_prompt">Type a name for this tile.</string>
@@ -168,7 +171,7 @@
     <string name="x360_pick_title">sign in or out</string>
     <string name="x360_pick_sub">Choose your profile</string>
     <string name="x360_pick_signed_in">signed in</string>
-    <string name="x360_pick_signed_out">signed out</string>
+    <string name="x360_pick_signing_in">signing in</string>
     <string name="x360_pick_guide_sub">choose who plays</string>
     <string name="x360_pick_spoken">%1$s, %2$s</string>
     <string name="x360_pick_previous">previous profiles</string>

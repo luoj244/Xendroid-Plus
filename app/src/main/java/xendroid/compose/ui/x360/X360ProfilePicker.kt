@@ -82,7 +82,8 @@ import xendroid.compose.ui.library.GameLibraryViewModel
 /*
  * "Sign in or out": the page the console showed when it had started, to choose who plays, set out as that page was.
  * The profiles stand in a row on a dark studio floor, each as its own avatar (the plain figure for one that has none)
- * with its picture, its state and its name written to the right of it; the one selected
+ * with its picture, its name and a line under the name (the games, and how long that profile has played) written to the
+ * right of it. Nothing is written about who is signed in; a chosen profile reads "SIGNING IN", in green. The one selected
  * floats, its writing rising with it, and on a landscape screen the next profile stands half out of view at the
  * right edge. A (or a tap on the one selected) signs that profile in, B keeps who is signed in. A profile with no
  * avatar of its own is asked first whether to import an avatar file or go on without one. Landscape shows three in full
@@ -102,6 +103,12 @@ private const val TEXT_RISE = 22f
 /** How long the chosen avatar holds the last frame of its "Check me out!" before the page goes on, in milliseconds. */
 private const val CHEER_EXTRA_MS = 150L
 
+/** How long each step of the dots after "SIGNING IN" lasts, in milliseconds. */
+private const val SIGNING_DOT_MS = 380L
+
+/** The green of "SIGNING IN": lighter than the tiles' green, so it reads on the dark floor. */
+private val SigningGreen = Color(0xFF86BB2E)
+
 /**
  * The page, over the dashboard: [players] is null while they are being read. With [holdFloor], the page follows the
  * startup (which has [X360PickerBackdrop] under it, so the dashboard is never seen between the two): its floor is
@@ -112,6 +119,8 @@ internal fun X360ProfilePicker(
     players: List<GameLibraryViewModel.ActivePlayer>?,
     /** The profile signed in now: where the selection starts. */
     activeXuid: String?,
+    /** The line under each name ("12 games · 1 min played"), by upper-case xuid: that profile's own play time. */
+    profileLines: Map<String, String> = emptyMap(),
     /** Signs [xuid] in, once the page has faded away. */
     onSignIn: (xuid: String) -> Unit,
     /** [xuid] is chosen: the page is about to fade away, and what is under it should be ready for what follows. */
@@ -134,6 +143,8 @@ internal fun X360ProfilePicker(
     var cheering by remember { mutableStateOf<String?>(null) }
     // The profile chosen while it has no avatar: asked whether to import one before it is signed in.
     var ask by remember { mutableStateOf<AvatarAsk?>(null) }
+    // The profile being signed in, from the moment it is chosen: its writing reads "SIGNING IN" with the dots going.
+    var signingIn by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         runCatching { focus.requestFocus() }
@@ -161,6 +172,7 @@ internal fun X360ProfilePicker(
     fun signIn(xuid: String) {
         if (leaving || cheering != null) return
         sound(X360Sound.SELECT)
+        signingIn = xuid
         // The chosen avatar shows off first (an avatar with no such animation goes straight on).
         if (X360AvatarStore.cheerSeconds(context, xuid) > 0f) cheering = xuid else leave({ onChoose(xuid) }) { onSignIn(xuid) }
     }
@@ -288,6 +300,8 @@ internal fun X360ProfilePicker(
                                 else -> AvatarMood.SELECTED
                             },
                             signedIn = p.xuid.equals(activeXuid, ignoreCase = true),
+                            signingIn = signingIn == p.xuid,
+                            info = profileLines[p.xuid.uppercase()].orEmpty(),
                             centre = centre0 + k * pitch,
                             pitch = pitch,
                             textW = textW,
@@ -395,7 +409,12 @@ private fun ProfileSlot(
     focused: Boolean,
     /** What the avatar is doing: asleep, selected (zing, then floating) or chosen (check me out). */
     mood: AvatarMood,
+    /** The profile signed in now: only a screen reader says so (nothing is written for it on the page). */
     signedIn: Boolean,
+    /** The profile was just chosen: its writing reads "SIGNING IN", in green, with the dots going. */
+    signingIn: Boolean,
+    /** The line written under the name. */
+    info: String,
     /** Where the avatar stands across the page, in canvas units. */
     centre: Float,
     /** How far apart the slots are, which is how wide this one is. */
@@ -414,8 +433,16 @@ private fun ProfileSlot(
     // When the row moves, the slot slides to its new place.
     val across by animateFloatAsState(centre, tween(260, easing = X360Ease), label = "x360-pick-slot")
     val name = player.gamertag.ifBlank { stringResource(R.string.x360_player) }
-    val state = stringResource(if (signedIn) R.string.x360_pick_signed_in else R.string.x360_pick_signed_out)
-    val spoken = stringResource(R.string.x360_pick_spoken, name, state)
+    // Only one state is written, and only once a profile is chosen: "SIGNING IN". Which one is signed in is left to a
+    // screen reader, which says it with the name.
+    val signing = stringResource(R.string.x360_pick_signing_in)
+    val spokenState = when {
+        signingIn -> signing
+        signedIn -> stringResource(R.string.x360_pick_signed_in)
+        else -> ""
+    }
+    val spokenName = if (spokenState.isEmpty()) name else stringResource(R.string.x360_pick_spoken, name, spokenState)
+    val spoken = if (info.isEmpty()) spokenName else stringResource(R.string.x360_pick_spoken, spokenName, info)
     val text = X360Colors.text
     Box(
         Modifier
@@ -445,7 +472,7 @@ private fun ProfileSlot(
         }
         X360StandingAvatar(player.xuid, m.px(AVATAR_LEFT), m.px(headY), m.px(feetY), hover, mood)
 
-        // To the right of the avatar, level with its chest: the picture, the state, the name.
+        // To the right of the avatar, level with its chest: the picture, "SIGNING IN" once chosen, the name, its line.
         Column(
             Modifier
                 .align(Alignment.TopStart)
@@ -457,13 +484,7 @@ private fun ProfileSlot(
             Gamerpic(player, name, m.px(33f).coerceAtLeast(22.dp), m)
             Spacer(Modifier.height(m.px(12f)))
             Box(Modifier.defaultMinSize(minHeight = m.px(18f)), contentAlignment = Alignment.CenterStart) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(m.px(6f))) {
-                    if (signedIn) Box(Modifier.size(m.px(8f)).background(X360Colors.green, CircleShape))
-                    Text(
-                        state, style = x360Style(m.px(14.5f).coerceAtLeast(10.dp)).copy(shadow = shade),
-                        color = text.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                if (signingIn) SigningInWriting(m, signing, shade)
             }
             Spacer(Modifier.height(m.px(2f)))
             Box(Modifier.defaultMinSize(minHeight = m.px(30f)), contentAlignment = Alignment.CenterStart) {
@@ -472,6 +493,11 @@ private fun ProfileSlot(
                     color = text.copy(alpha = 0.94f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
+            // Under the name: how many games, and how long this profile has played.
+            if (info.isNotEmpty()) Text(
+                info, style = x360Style(m.px(14.5f).coerceAtLeast(10.dp)).copy(shadow = shade),
+                color = text.copy(alpha = 0.66f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
         }
 
         // What a touch lands on, and what a screen reader reads: the avatar and its writing as one button.
@@ -488,6 +514,23 @@ private fun ProfileSlot(
                 },
         )
     }
+}
+
+/** "SIGNING IN" in green, with one, two, three dots after it and then none again, for as long as it is on the page. */
+@Composable
+private fun SigningInWriting(m: X360Metrics, label: String, shade: Shadow) {
+    var dots by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(SIGNING_DOT_MS)
+            dots = (dots + 1) % 4
+        }
+    }
+    Text(
+        label.uppercase() + " " + ".".repeat(dots),
+        style = x360Style(m.px(14.5f).coerceAtLeast(10.dp), FontWeight.SemiBold).copy(shadow = shade),
+        color = SigningGreen, maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /** The profile's picture as the profile screen saved it, in a hairline frame whether or not its profile is the one selected; its first letter on green if it has none. */

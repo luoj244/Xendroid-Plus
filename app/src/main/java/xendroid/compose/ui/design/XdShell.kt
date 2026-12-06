@@ -785,7 +785,7 @@ fun ButtonGlyph(button: String, size: Dp = 22.dp) {
         "A" -> Color(0xFF3F9E1B) to Color.White
         "B" -> Color(0xFFD8352A) to Color.White
         "X" -> Color(0xFF1D7FD1) to Color.White
-        "Y" -> Color(0xFFE0B015) to Color(0xFF1D1600)
+        "Y" -> Color(0xFFE0B015) to (if (XdSkin.x360) Color.White else Color(0xFF1D1600))
         // The Xbox 360 Experience: a solid grey, so it reads on the light panels as well as the dark floor.
         else -> (if (XdSkin.x360) Color(0xFF5C6160) else Color.White.copy(alpha = 0.2f)) to Color.White
     }

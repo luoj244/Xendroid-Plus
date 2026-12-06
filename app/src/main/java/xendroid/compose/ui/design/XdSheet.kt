@@ -10,6 +10,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,10 +49,17 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +68,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * The app's modal sheet: from the bottom in portrait, centred in landscape, on a dark scrim.
@@ -73,6 +83,11 @@ fun XdSheet(
     wide: Boolean = false,
     dismissible: Boolean = true,
     closeButton: Boolean = true,
+    /**
+     * Up and down scroll the sheet before they move the focus: for a sheet that is mostly a page to read (its buttons
+     * only close it or lead away), where the focus has no controls to step through on the way.
+     */
+    scrollKeys: Boolean = false,
     actions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -85,7 +100,7 @@ fun XdSheet(
     ) {
         // The Xbox 360 Experience: every sheet in the panels' light tokens, wherever it opens
         // from (the dark dashboard, a settings panel's white list or its grey side).
-        XdMetroPanelColors { XdSheetBody(onDismiss, title, modifier, subtitle, wide, dismissible, closeButton, actions, content) }
+        XdMetroPanelColors { XdSheetBody(onDismiss, title, modifier, subtitle, wide, dismissible, closeButton, scrollKeys, actions, content) }
     }
 }
 
@@ -99,6 +114,7 @@ private fun XdSheetBody(
     wide: Boolean,
     dismissible: Boolean,
     closeButton: Boolean,
+    scrollKeys: Boolean,
     actions: (@Composable RowScope.() -> Unit)?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -110,10 +126,21 @@ private fun XdSheetBody(
     // that gives the focus itself (the key capture) keeps it.
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val inside = androidx.compose.runtime.remember { java.util.concurrent.atomic.AtomicBoolean(false) }
-    if (c.controller) androidx.compose.runtime.LaunchedEffect(Unit) {
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val stepPx = with(LocalDensity.current) { 96.dp.toPx() }
+    // Also when it is lost later (the control that had it went away as the sheet's content changed): without it the
+    // keys would not reach the sheet at all.
+    var hasFocus by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (c.controller) androidx.compose.runtime.LaunchedEffect(hasFocus) {
+        if (hasFocus) return@LaunchedEffect
         androidx.compose.runtime.withFrameNanos { }
         androidx.compose.runtime.withFrameNanos { }
-        if (!inside.get()) focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Next)
+        if (!inside.get()) {
+            focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Next)
+            // Landing on a button below the text must not carry the page down with it: it starts at its top.
+            if (scrollKeys) scroll.scrollTo(0)
+        }
     }
     BoxWithConstraints(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.58f)).tapOnly { if (dismissible) onDismiss() },
@@ -141,13 +168,30 @@ private fun XdSheetBody(
                 .background(c.solid(c.sheet))
                 .then(if (metro) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.06f), shape))
                 .tapOnly {}
-                .onFocusChanged { inside.set(it.hasFocus) }
+                .onFocusChanged { inside.set(it.hasFocus); hasFocus = it.hasFocus }
+                // Up and down move the focus from one control to the next; where there is none to move to (a page of
+                // text above or below the buttons) they scroll the sheet instead, so what is out of sight can be
+                // reached in both directions, not only the way the buttons lie.
+                .onKeyEvent { e ->
+                    if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                    val up = when (e.key) {
+                        Key.DirectionUp -> true
+                        Key.DirectionDown -> false
+                        else -> return@onKeyEvent false
+                    }
+                    val can = if (up) scroll.canScrollBackward else scroll.canScrollForward
+                    val scrollStep = { scope.launch { scroll.animateScrollBy(if (up) -stepPx else stepPx) }; Unit }
+                    if (scrollKeys && can) { scrollStep(); return@onKeyEvent true }
+                    if (focus.moveFocus(if (up) FocusDirection.Up else FocusDirection.Down)) return@onKeyEvent true
+                    if (can) scrollStep()
+                    can
+                }
                 // By touch nothing takes the focus as the sheet opens (the screen is in touch
                 // mode, where Android gives no first focus), so no text field raises the
                 // keyboard; a controller, out of touch mode, can always move in.
                 .then(if (landscape || metro) Modifier else Modifier.navigationBarsPadding())
                 .imePadding()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {

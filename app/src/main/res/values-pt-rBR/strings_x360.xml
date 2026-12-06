@@ -144,6 +144,9 @@
     <string name="x360_guide_games">jogos e apps</string>
     <string name="x360_guide_title">Guia Xbox</string>
     <string name="x360_guide_tabs">abas</string>
+    <string name="x360_guide_battery">bateria %1$d%%</string>
+    <string name="menu_guide_toggle">guia xbox</string>
+    <string name="menu_guide_classic">barra lateral</string>
     <string name="x360_tile_title">Personalizar %1$s</string>
     <string name="x360_tile_sub">Uma imagem e um nome seus para este bloco; ele continua abrindo a mesma coisa.</string>
     <string name="x360_tile_name_prompt">Digite um nome para este bloco.</string>
@@ -168,7 +171,7 @@
     <string name="x360_pick_title">entrar ou sair</string>
     <string name="x360_pick_sub">Escolha seu perfil</string>
     <string name="x360_pick_signed_in">conectado</string>
-    <string name="x360_pick_signed_out">desconectado</string>
+    <string name="x360_pick_signing_in">conectando</string>
     <string name="x360_pick_guide_sub">escolha quem joga</string>
     <string name="x360_pick_spoken">%1$s, %2$s</string>
     <string name="x360_pick_previous">perfis anteriores</string>

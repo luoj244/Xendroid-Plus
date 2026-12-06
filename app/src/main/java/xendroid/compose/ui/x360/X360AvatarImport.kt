@@ -123,7 +123,7 @@ private fun RowScope.HowToActions(onClose: () -> Unit) {
 /** How to get an avatar, as a sheet. */
 @Composable
 fun X360AvatarHowToSheet(onDismiss: () -> Unit) {
-    XdSheet(onDismiss = onDismiss, title = stringResource(R.string.x360_howto_title), actions = { HowToActions(onDismiss) }) {
+    XdSheet(onDismiss = onDismiss, title = stringResource(R.string.x360_howto_title), scrollKeys = true, actions = { HowToActions(onDismiss) }) {
         X360AvatarHowTo()
     }
 }
@@ -154,6 +154,8 @@ internal fun X360AvatarAskSheet(
         onDismiss = { if (howTo) howTo = false else onDismiss() },
         title = stringResource(if (howTo) R.string.x360_howto_title else R.string.x360_avatar_ask_title),
         dismissible = !importer.busy,
+        // The steps are a page to read: up and down scroll it.
+        scrollKeys = howTo,
         actions = if (howTo) steps else null,
     ) {
         if (howTo) X360AvatarHowTo() else {

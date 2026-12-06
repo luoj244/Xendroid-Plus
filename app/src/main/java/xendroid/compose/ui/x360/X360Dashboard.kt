@@ -6,7 +6,7 @@ import android.content.ContextWrapper
 import android.media.AudioManager
 import android.os.SystemClock
 import android.view.KeyEvent as AndroidKeyEvent
-import androidx.activity.compose.BackHandler
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -45,6 +45,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -88,6 +90,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import xendroid.compose.PadBack
 import xendroid.compose.R
 import xendroid.compose.core.AllFilesAccess
 import xendroid.compose.data.Game
@@ -302,6 +305,14 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     }
     val profileName = gamertag?.ifBlank { null } ?: stringResource(R.string.x360_player)
     val profileLine = x360ProfileLine(context.resources, data)
+    // What the sign-in page writes under each name: the library's games, and the time that profile has played (counted
+    // over the same titles as the header's line, so the signed-in profile's reads the same in both places).
+    val pickerLines = remember(pickers, profilePlay, activity, games.size) {
+        pickers.orEmpty().associate { p ->
+            val own = profilePlay[p.xuid.uppercase()].orEmpty()
+            p.xuid.uppercase() to x360ProfileLine(context.resources, games.size, activity.keys.sumOf { own[it] ?: 0L })
+        }
+    }
     val tabLabels = X360Channel.entries.map { stringResource(it.label) }
     val guideTabs = x360GuideTabs(
         data = data,
@@ -336,13 +347,19 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     }
     ConsoleImmersive()
     ConsoleVolumeButtons()
-    // B goes back to home (from another channel, or from the channel names); on home the app's
-    // own "press again to leave" stays.
-    BackHandler(enabled = view == null && !editing && !booting && !picking && !guideOpen && (headerFocused || channel != X360Channel.HOME.ordinal)) {
-        sound(X360Sound.BACK)
-        headerFocused = false
-        goTo(X360Channel.HOME.ordinal)
-    }
+    // Back opens the Guide, as it opens a game's menu. B, which is what goes back here, takes the way it always did:
+    // to home (from another channel, or from the channel names); on home the app's own "press again to leave" stays.
+    DashboardBack(
+        enabled = view == null && !editing && !booting && !picking && !guideOpen,
+        guideFree = customizing == null && gameMenu == null && artPicker == null,
+        bHasWay = headerFocused || channel != X360Channel.HOME.ordinal,
+        onGuide = { openGuide() },
+        onHome = {
+            sound(X360Sound.BACK)
+            headerFocused = false
+            goTo(X360Channel.HOME.ordinal)
+        },
+    )
 
     // Counts the buttons pressed while the startup plays; any of them skips it.
     var skipSignal by remember { mutableIntStateOf(0) }
@@ -505,6 +522,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
             if (covering) Box(Modifier.fillMaxSize().graphicsLayer { alpha = cover.value }) { X360PickerBackdrop() }
             if (picking && !booting) X360ProfilePicker(
                 players = pickers,
+                profileLines = pickerLines,
                 holdFloor = afterStartup,
                 activeXuid = player?.xuid,
                 onChoose = { xuid ->
@@ -792,7 +810,7 @@ private fun X360Channels(
             m, profileName, profileLine, onClick = onProfile, picture = profilePicture,
             modifier = Modifier.align(Alignment.TopEnd).padding(end = m.canvasX + m.margin, top = m.canvasY + m.profileTop),
         )
-        // The pad's buttons along the foot, under the grid: A select, B back, X details, and Select + Start
+        // The pad's buttons along the foot, under the grid: A select, B back, X details, and Back
         // for the Guide. Each works as a tap too (B as the system's back, so home keeps "press again to leave").
         val swap = LocalSwapConfirm.current
         val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
@@ -805,7 +823,7 @@ private fun X360Channels(
                 Triple(if (swap) "B" else "A", stringResource(R.string.x360_select), onSelect),
                 Triple(if (swap) "A" else "B", stringResource(R.string.x360_back), onBack),
                 Triple("X", stringResource(R.string.x360_details), onDetails),
-                Triple("Select + Start", stringResource(R.string.x360_legend_guide), onProfile),
+                Triple("Back", stringResource(R.string.x360_legend_guide), onProfile),
             ),
             modifier = Modifier.zIndex(2f).offset(m.canvasX + m.margin, m.canvasY + m.canvasH - m.px(56f)),
         )
@@ -845,4 +863,41 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+/**
+ * The dashboard's Back. The device's Back (its own key, or the back gesture) opens the Guide, as it opens a game's menu; B, which
+ * [PadBack] marks as a button turned into Back, goes [onHome] where it has somewhere to go, and otherwise passes on to the
+ * next Back (home, where the app asks to press again before it leaves).
+ */
+@Composable
+private fun DashboardBack(enabled: Boolean, guideFree: Boolean, bHasWay: Boolean, onGuide: () -> Unit, onHome: () -> Unit) {
+    val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher ?: return
+    val guideFreeNow by rememberUpdatedState(guideFree)
+    val bHasWayNow by rememberUpdatedState(bHasWay)
+    val onGuideNow by rememberUpdatedState(onGuide)
+    val onHomeNow by rememberUpdatedState(onHome)
+    val enabledNow by rememberUpdatedState(enabled)
+    val callback = remember {
+        object : OnBackPressedCallback(enabled) {
+            override fun handleOnBackPressed() {
+                val fromB = PadBack.fromButton
+                when {
+                    fromB && bHasWayNow -> onHomeNow()
+                    !fromB && guideFreeNow -> onGuideNow()
+                    else -> {
+                        // Nothing here for this Back: the next one takes it.
+                        isEnabled = false
+                        dispatcher.onBackPressed()
+                        isEnabled = enabledNow
+                    }
+                }
+            }
+        }
+    }
+    SideEffect { callback.isEnabled = enabled }
+    DisposableEffect(dispatcher) {
+        dispatcher.addCallback(callback)
+        onDispose { callback.remove() }
+    }
 }
