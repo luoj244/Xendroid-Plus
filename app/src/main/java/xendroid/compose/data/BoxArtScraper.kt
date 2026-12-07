@@ -4,7 +4,10 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
+import java.io.IOException
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.TimeUnit
@@ -141,12 +144,30 @@ object BoxArtScraper {
         }
     }.getOrNull()
 
-    /** XboxUnity's covers of [titleId], official and best rated first. Blocking. */
-    fun unity(titleId: String): List<Candidate> {
+    /** XboxUnity's covers of [titleId], official and best rated first; none if the list could not be had. Blocking. */
+    fun unity(titleId: String): List<Candidate> = runCatching { unityList(titleId) }.getOrDefault(emptyList())
+
+    /**
+     * XboxUnity's covers of [titleId], official and best rated first. Unlike [unity], a list that could not be had (no
+     * network, the site refusing, an answer that is not a list) is an [IOException] saying why, so the player is told
+     * rather than shown "nothing found". Blocking.
+     */
+    @Throws(IOException::class)
+    fun unityList(titleId: String): List<Candidate> {
         val id = titleId.uppercase()
-        val text = get("https://xboxunity.net/Resources/Lib/CoverInfo.php?titleid=$id", minBytes = 2)?.decodeToString() ?: return emptyList()
-        val covers = runCatching { JSONObject(text).optJSONArray("Covers") }.getOrNull() ?: return emptyList()
-        return (0 until covers.length()).mapNotNull { covers.optJSONObject(it) }
+        val text = client.newCall(Request.Builder().url("https://xboxunity.net/Resources/Lib/CoverInfo.php?titleid=$id")
+            .header("User-Agent", USER_AGENT).build()).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            val body = r.body ?: throw IOException("empty answer")
+            if (body.contentLength() > MAX_BYTES) throw IOException("answer too big")
+            body.string()
+        }
+        val covers = try { JSONObject(text).optJSONArray("Covers") } catch (e: JSONException) { throw IOException("not a cover list") }
+        return covers?.let { coverList(it) } ?: emptyList()
+    }
+
+    private fun coverList(covers: JSONArray): List<Candidate> =
+        (0 until covers.length()).mapNotNull { covers.optJSONObject(it) }
             .mapNotNull { c ->
                 val cid = c.optString("CoverID").takeIf { it.isNotBlank() && it.all(Char::isLetterOrDigit) } ?: return@mapNotNull null
                 Candidate(
@@ -160,7 +181,6 @@ object BoxArtScraper {
             // The official ones first, then the best rated.
             .sortedWith(compareBy<Candidate>({ !it.official }, { -(it.rating ?: 0) }))
             .take(MAX_CANDIDATES)
-    }
 
     /** The front of a case wrap (wider than tall: its right-hand part), or [image] itself. */
     fun frontOf(image: Bitmap): Bitmap {

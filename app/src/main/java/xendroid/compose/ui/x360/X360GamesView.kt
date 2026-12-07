@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import coil.compose.AsyncImage
 import kotlin.math.roundToInt
+import xendroid.compose.PadBack
 import xendroid.compose.R
 import xendroid.compose.gamepad.NavRepeat
 import xendroid.compose.data.Game
@@ -92,8 +93,15 @@ internal fun X360GamesView(
     onDetails: (Game) -> Unit,
     onPin: (Game) -> Unit,
     onBack: () -> Unit,
+    /** The Guide is up over this page: it has the keys. */
+    paused: Boolean = false,
+    /** The device's own Back key (a pad's Back button) opens the Guide from here, as on the dashboard; B still goes back. */
+    onOpenGuide: (() -> Unit)? = null,
 ) {
-    BackHandler(onBack = onBack)
+    BackHandler(enabled = !paused) {
+        val guide = onOpenGuide
+        if (!PadBack.fromButton && guide != null) guide() else onBack()
+    }
     val context = LocalContext.current
     val sound = LocalX360Sound.current
     val filters = remember(data.collections) {
@@ -270,7 +278,8 @@ internal fun X360GamesView(
             }
         }
     }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // The page has the keys again when the Guide over it has gone.
+    LaunchedEffect(paused) { if (!paused) runCatching { focus.requestFocus() } }
 }
 
 /** "show me" over "all games": a small caption with a down arrow, and the choice under it. */

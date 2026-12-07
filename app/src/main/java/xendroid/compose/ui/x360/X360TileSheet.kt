@@ -70,7 +70,7 @@ import xendroid.compose.ui.design.XdIcons
  * and A and B along the foot.
  */
 @Composable
-internal fun X360TileSheet(spec: X360TileSpec, onDismiss: () -> Unit) {
+internal fun X360TileSheet(spec: X360TileSpec, onDismiss: () -> Unit, onOpenGuide: (() -> Unit)? = null) {
     val context = LocalContext.current
     val toast = LocalXdToast.current
     val scope = rememberCoroutineScope()
@@ -99,7 +99,9 @@ internal fun X360TileSheet(spec: X360TileSpec, onDismiss: () -> Unit) {
         onDismiss()
     }
     Dialog(
-        onDismissRequest = finish,
+        // In a window of its own, B (A when swapped) is taken by the page and never reaches here: what does is the device's own Back
+        // key (a pad's Back button), which leaves as the dashboard's does and opens the Guide.
+        onDismissRequest = { finish(); onOpenGuide?.invoke() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false),
     ) {
         // The page draws its own shade.

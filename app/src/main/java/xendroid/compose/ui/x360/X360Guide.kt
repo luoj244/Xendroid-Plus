@@ -100,6 +100,14 @@ internal class X360GuideItem(
 /** A tab of the Guide: its name and its lines; [isPlayer] is the player's own, named after the player and the one the Guide opens on. */
 internal class X360GuideTab(val label: String, val items: List<X360GuideItem>, val isPlayer: Boolean = false)
 
+/** How far the Guide dims the dashboard behind it. */
+private const val GUIDE_DIM = 0.74f
+/** How long the legend has to itself before the Guide starts to slide away. */
+private const val GUIDE_CLOSE_LEAD_MS = 70L
+/** How far the shade of a side blade reaches in from its left and right edges. */
+private const val GUIDE_SHADE_LEFT_DP = 12f
+private const val GUIDE_SHADE_RIGHT_DP = 9f
+
 /**
  * The Guide, opened from anywhere on the dashboard with the Back key (or Select + Start, the Xbox / Home
  * button where the controller sends it, or a tap on the player in the corner), laid out as the console's
@@ -117,6 +125,8 @@ internal fun X360Guide(
     profileLine: String,
     tabs: List<X360GuideTab>,
     onClose: () -> Unit,
+    /** The Guide has begun to slide away (onClose follows when it is gone), so what it covered can start coming back. */
+    onClosing: () -> Unit = {},
     /** The player's picture, if they set one. */
     profilePicture: Any? = null,
 ) {
@@ -137,8 +147,11 @@ internal fun X360Guide(
 
     fun close() {
         sound(X360Sound.CLOSE)
+        // The legend under the Guide starts to return first: a short lead, then the Guide slides away over it.
+        onClosing()
         scope.launch {
-            slide.animateTo(0f, tween(160))
+            delay(GUIDE_CLOSE_LEAD_MS)
+            slide.animateTo(0f, tween(180))
             onClose()
         }
     }
@@ -167,7 +180,7 @@ internal fun X360Guide(
         Modifier
             .fillMaxSize()
             .graphicsLayer { alpha = slide.value }
-            .background(Color.Black.copy(alpha = 0.5f))
+            .background(Color.Black.copy(alpha = GUIDE_DIM))
             .pointerInput(Unit) { detectTapGestures { close() } }
             .focusRequester(focus)
             .onPreviewKeyEvent { e ->
@@ -210,7 +223,7 @@ internal fun X360Guide(
         val panelW = if (m.portrait) 680f else 720f
         val rowH = 46f
         val bodyH = GUIDE_ROWS * rowH + 20f
-        val headingOf = { t: X360GuideTab -> if (t.isPlayer) profileName else t.label }
+        val headingOf = { t: X360GuideTab -> if (t.isPlayer) profileName else t.label.titled() }
         Column(
             Modifier
                 .offset(m.canvasX + m.px((refW - panelW) / 2f), m.canvasY + m.px(if (m.portrait) 200f else 46f))
@@ -225,8 +238,8 @@ internal fun X360Guide(
                 Row(Modifier.weight(1f).fillMaxHeight().background(GuidePaper)) {
                     Box(Modifier.width(m.px(54f)).fillMaxHeight().background(GuideSpine), contentAlignment = Alignment.TopCenter) {
                         GuideVerticalText(
-                            headingOf(tabs[tab]).capitalized(), x360Style(m.px(24f).coerceAtLeast(13.dp), FontWeight.SemiBold),
-                            X360Colors.ink, readsUp = false, modifier = Modifier.padding(top = m.px(14f)),
+                            headingOf(tabs[tab]).capitalized(), x360Style(m.px(26f).coerceAtLeast(13.dp), FontWeight.Normal),
+                            X360Colors.ink, readsUp = false, modifier = Modifier.padding(top = m.px(GUIDE_NAME_TOP)),
                         )
                     }
                     Column(Modifier.weight(1f).fillMaxHeight().padding(vertical = m.px(10f))) {
@@ -263,14 +276,24 @@ internal fun X360Guide(
     }
 }
 
+/** How far down a blade its name starts, in reference pixels: the same on the open blade and the strips either side. */
+private const val GUIDE_NAME_TOP = 17f
+
 /** The lines a tab shows at most: the blade is as tall as its fullest tab. */
 private const val GUIDE_ROWS = 9
 
 internal val GuidePaper = Color(0xFFE9ECEB)
 internal val GuideSpine = Color(0xFFD5D9D8)
 
+/** The blades either side of the open one, as the console's guide draws them: one flat blue-grey (read off its picture). */
+internal val GuideBlade = Color(0xFF4F5B67)
+private val GuideBladeEmpty = Color(0xFF2E3231)
+
 /** Upper-case first letter, as the guide writes its names (the rest of the dashboard writes them in lower case). */
 internal fun String.capitalized(): String = replaceFirstChar { it.uppercase() }
+
+/** A blade's name as the console writes it: each word capitalized, but not the little ones ("Games & Apps", "Jogos e Apps"). */
+internal fun String.titled(): String = split(' ').joinToString(" ") { if (it.length >= 3) it.capitalized() else it }.capitalized()
 
 /** The top of the blade: the guide's name, the player's tile in the middle, the ring and the time. */
 @Composable
@@ -383,21 +406,35 @@ internal fun GuideRing(diameter: Dp, idle: Color = Color.White.copy(alpha = 0.32
 
 /** A neighbouring tab: a dark strip with its name turned on end, a tap goes to it; empty past the last tab. */
 @Composable
-internal fun GuideStrip(m: X360Metrics, label: String?, width: Float, readsUp: Boolean, fontPx: Float = 21f, onTap: () -> Unit) {
+internal fun GuideStrip(m: X360Metrics, label: String?, width: Float, readsUp: Boolean, fontPx: Float = 24f, onTap: () -> Unit) {
     Box(
         Modifier.width(m.px(width)).fillMaxHeight()
-            .background(if (label == null) Brush.verticalGradient(listOf(Color(0xFF2E3231), Color(0xFF2E3231)))
-                else Brush.verticalGradient(listOf(Color(0xFF4E5250), Color(0xFF393D3B))))
-            // A dark line and a faint light one down the left edge: strips side by side read as separate blades.
+            .background(if (label == null) GuideBladeEmpty else GuideBlade)
+            // Each blade shades its edges where it meets the next, softer at the right, and a dark line and a faint light one
+            // run down the left edge: strips side by side read as separate blades.
             .drawBehind {
+                val edge = GUIDE_SHADE_LEFT_DP.dp.toPx()
+                drawRect(
+                    Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.15f), Color.Transparent), startX = 0f, endX = edge),
+                    Offset.Zero, Size(edge, size.height),
+                )
+                val rear = GUIDE_SHADE_RIGHT_DP.dp.toPx()
+                drawRect(
+                    Brush.horizontalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.09f)), startX = size.width - rear, endX = size.width),
+                    Offset(size.width - rear, 0f), Size(rear, size.height),
+                )
                 val line = 1.dp.toPx()
                 drawRect(Color.Black.copy(alpha = 0.4f), Offset.Zero, Size(line, size.height))
                 drawRect(Color.White.copy(alpha = 0.1f), Offset(line, 0f), Size(line, size.height))
             }
             .pointerInput(label) { detectTapGestures { if (label != null) onTap() } },
-        contentAlignment = Alignment.Center,
+        // The name starts near the top of the blade and reads down it, as the console draws it.
+        contentAlignment = Alignment.TopCenter,
     ) {
-        if (label != null) GuideVerticalText(label.capitalized(), x360Style(m.px(fontPx).coerceAtLeast(11.dp), FontWeight.Light), Color.White.copy(alpha = 0.85f), readsUp)
+        if (label != null) GuideVerticalText(
+            label.capitalized(), x360Style(m.px(fontPx).coerceAtLeast(11.dp), FontWeight.Normal), Color.White.copy(alpha = 0.85f), readsUp,
+            modifier = Modifier.padding(top = m.px(GUIDE_NAME_TOP)),
+        )
     }
 }
 
@@ -414,7 +451,7 @@ internal fun GuideStrips(m: X360Metrics, labels: List<String>, onTap: (Int) -> U
     val each = (base * 1.6f / labels.size).coerceIn(base * 0.55f, base)
     Row(Modifier.fillMaxHeight()) {
         labels.forEachIndexed { i, label ->
-            GuideStrip(m, label, each, readsUp = false, fontPx = minOf(21f, each * 0.66f)) { onTap(i) }
+            GuideStrip(m, label, each, readsUp = false, fontPx = minOf(24f, each * 0.58f)) { onTap(i) }
         }
     }
 }
@@ -454,6 +491,23 @@ private fun GuideLegend(m: X360Metrics) {
             Text(stringResource(R.string.x360_guide_tabs).capitalized(), style = x360Style(m.px(18f).coerceAtLeast(11.dp)), color = Color.White, maxLines = 1)
         }
     }
+}
+
+/**
+ * What the Guide, when it is up over another screen (Settings, controls, diagnostics...), asks of the dashboard for the lines
+ * that only the dashboard can do: the nav host goes back to it, and it does this once it is up.
+ */
+internal sealed interface X360GuideAsk {
+    class Play(val stableId: String) : X360GuideAsk
+    class OpenView(val filterKey: String, val query: String) : X360GuideAsk
+    object SignInOrOut : X360GuideAsk
+    object FindAllArt : X360GuideAsk
+    object Home : X360GuideAsk
+}
+
+/** One-shot: set by the Guide over another screen, taken by the dashboard. */
+internal object X360GuideRequest {
+    var ask by mutableStateOf<X360GuideAsk?>(null)
 }
 
 @Composable

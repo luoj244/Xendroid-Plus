@@ -223,6 +223,9 @@
     <string name="x360_art_bad_key">SteamGridDB didn\'t accept that API key</string>
     <string name="x360_art_hero_saved">Hero set for %1$s</string>
     <string name="x360_art_none">Nothing found there for this game</string>
+    <string name="x360_art_no_title_id">This game has no Title ID, so there is nothing to look up</string>
+    <string name="x360_art_unity_unreachable">Could not get the list from XboxUnity (%1$s)</string>
+    <string name="x360_art_pictures_failed">Covers are listed, but their pictures could not be loaded (%1$s)</string>
     <string name="x360_art_too_big">That picture is too big</string>
     <string name="x360_art_pick_hero">hero for %1$s</string>
     <string name="x360_art_pick_hero_sub">Pick a picture for the big tile of home; its full height always shows.</string>

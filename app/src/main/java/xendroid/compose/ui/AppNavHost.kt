@@ -110,6 +110,10 @@ fun AppNavHost(container: AppContainer) {
     // library started the filter over and (after About) reopened the setup assistant.
     var areaReset by remember { mutableStateOf(false) }
     var gamertag by remember { mutableStateOf<String?>(null) }
+    // The active player's picture, for the Start menu of the screens past the dashboard.
+    var gamerpic by remember { mutableStateOf<Any?>(null) }
+    // The Xbox Guide is up over the screen the player is on (Settings, controls...): Back, past the dashboard.
+    var guideHost by remember { mutableStateOf(false) }
     // About asks for the setup assistant again: the library opens it once.
     var assistantRequested by remember { mutableStateOf(false) }
     // The Xbox 360 Experience switch (the side bar, the Start menu) follows the choice as it changes.
@@ -145,10 +149,14 @@ fun AppNavHost(container: AppContainer) {
                 XdShortcut.ABOUT -> top(Routes.ABOUT)
             }
             override val gamertag: String? get() = gamertag
+            override val gamerpic: Any? get() = gamerpic
             override fun toggleInputMode() = InputModeStore.write(context,
                 if (mode == InputMode.CONTROLLER) InputModePref.TOUCH else InputModePref.CONTROLLER)
             override val x360Available: Boolean get() = true
             override val x360: Boolean get() = x360On.value
+            override fun openXboxGuide() {
+                if (x360On.value) guideHost = true
+            }
             override fun setX360(on: Boolean, open: Boolean) {
                 xendroid.compose.ui.x360.X360ExperienceStore.setEnabled(context, on)
                 // The dashboard stands in for the library: back there, it starts at once.
@@ -181,6 +189,14 @@ fun AppNavHost(container: AppContainer) {
             }
             val profile by vm.activeProfile.collectAsStateWithLifecycle()
             LaunchedEffect(profile) { gamertag = profile }
+            val player by vm.activePlayer.collectAsStateWithLifecycle()
+            // As the dashboard reads it: the picture the profile screen saved; its stamp changes with the file, so a new one replaces the old.
+            LaunchedEffect(player) {
+                gamerpic = player?.takeIf { it.hasAvatar }?.let { p ->
+                    val file = xendroid.compose.core.ProfilePaths.tile64Path(p.xuid)
+                    coil.request.ImageRequest.Builder(context).data(file).memoryCacheKey("x360-gamerpic:${file.path}:${p.avatarStamp}").build()
+                }
+            }
             // The first-run assistant creates the first profile through it.
             val profiles: ProfileManagerViewModel = viewModel(factory = container.profileManagerViewModelFactory())
             // The Xbox 360 Experience (the side bar's switch) stands in for the library once the setup
@@ -496,6 +512,57 @@ fun AppNavHost(container: AppContainer) {
                     gameName = { games.byTitle[it]?.name },
                     gameArt = { title -> games.byTitle[title]?.let { games.art(it) } },
                 ))
+        }
+    }
+    // In the Xbox 360 Experience, Back (the device's key or the pad's Back button; B still goes back one step) opens the
+    // Xbox Guide from the screens the dashboard's tiles open: Settings and the rest. After the NavHost, so it comes before
+    // the host's own pop; a screen's own handler (a dialog, the section history in Settings) is registered later and goes first.
+    val away = screen != null && screen != Routes.LIBRARY
+    androidx.activity.compose.BackHandler(enabled = x360On.value && away) {
+        if (!xendroid.compose.PadBack.fromButton) navigator.openXboxGuide() else nav.popBackStack()
+    }
+    // The Guide itself, in place over that screen: the dashboard's own Guide. Its lines that lead to a screen go there (one entry
+    // above the library, as the Start menu's do); the ones only the dashboard can do take the player back to it.
+    LaunchedEffect(away, x360On.value) { if (!away || !x360On.value) guideHost = false }
+    if (guideHost && x360On.value && away) {
+        val libraryEntry = remember(screen) { runCatching { nav.getBackStackEntry(Routes.LIBRARY) }.getOrNull() }
+        if (libraryEntry != null) {
+            val library: GameLibraryViewModel = viewModel(libraryEntry, factory = container.libraryViewModelFactory())
+            val go: (String) -> Unit = { route ->
+                if (nav.currentDestination?.route != route) nav.navigate(route) {
+                    popUpTo(Routes.LIBRARY) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
+            val links = xendroid.compose.ui.x360.X360Links(
+                onOpenGameSettings = { game -> go(gameRoute(game, xendroid.compose.ui.game.GameSections.SETTINGS)) },
+                onOpenSettings = { go(Routes.SETTINGS) },
+                onOpenSettingsSection = { section -> go("${Routes.SETTINGS}/${Uri.encode(section)}") },
+                onOpenProfiles = { go(Routes.PROFILES) },
+                onOpenControls = { go(Routes.CONTROLS) },
+                onOpenDrivers = { go(Routes.DRIVERS) },
+                onOpenContent = { go(Routes.CONTENT) },
+                onOpenInstallContent = { go("${Routes.CONTENT}?section=${xendroid.compose.ui.content.ContentSections.INSTALL}") },
+                onOpenGameFolders = { go(Routes.GAME_FOLDERS) },
+                onOpenDiagnostics = { go("${Routes.DIAGNOSTICS}?title=") },
+                onOpenBenchmark = { go(Routes.BENCHMARK) },
+                onOpenPhoneController = { go(Routes.PHONE_CONTROLLER) },
+                onOpenControllerTest = { go(Routes.CONTROLLER_TEST) },
+                onOpenTouchEditor = { go(Routes.GAMEPAD_EDITOR) },
+                onOpenUpdates = { go(Routes.UPDATES) },
+                onOpenAbout = { go(Routes.ABOUT) },
+                onInstallFromDisc = { path -> go("${Routes.INSTALL_CONTENT}?src=" + Uri.encode(path)) },
+                onExitExperience = { xendroid.compose.ui.x360.X360ExperienceStore.setEnabled(context, false) },
+            )
+            xendroid.compose.ui.x360.X360GuideHost(
+                library = library,
+                gamertag = gamertag,
+                picture = gamerpic,
+                links = links,
+                toDashboard = { collectionsArea = false; nav.popBackStack(Routes.LIBRARY, inclusive = false) },
+                onClose = { guideHost = false },
+            )
         }
     }
     }

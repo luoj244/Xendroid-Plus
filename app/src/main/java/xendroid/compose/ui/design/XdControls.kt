@@ -93,6 +93,12 @@ import xendroid.compose.ui.x360.X360Sound
  */
 val LocalFocusMove = staticCompositionLocalOf<(() -> Unit)?> { null }
 
+/**
+ * Called when a line is chosen (a click, A) in the lists of those screens that pick a category, for the console's select sound.
+ * Null (silent) everywhere else.
+ */
+val LocalSelectSound = staticCompositionLocalOf<(() -> Unit)?> { null }
+
 /** The settings move sound each time this element takes focus (the screens' own sounds are in [LocalFocusMove]). */
 fun Modifier.focusMoveSound(): Modifier = composed {
     val move = LocalFocusMove.current

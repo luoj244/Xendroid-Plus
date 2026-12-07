@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -64,6 +65,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import kotlinx.coroutines.delay
 import xendroid.compose.R
 import xendroid.compose.ui.design.ButtonGlyph
+import xendroid.compose.ui.design.LocalPadShadow
 import xendroid.compose.ui.design.LocalSwapConfirm
 import xendroid.compose.ui.design.XdDialogEdgeToEdge
 
@@ -346,7 +348,7 @@ private fun WideKey(label: String, button: String, h: Dp, modifier: Modifier, on
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ButtonGlyph(button, h * 0.5f)
+        FlatGlyph(button, h * 0.5f)
         Text(label, style = x360Style(h * 0.36f), color = fg, maxLines = 1)
     }
 }
@@ -383,20 +385,26 @@ private fun ColumnScope.SideKey(
  * the trigger (symbols, accents), the pressed stick (caps), a play disc (done). [light] on a key
  * that is green (it has the selection, or is Done): the arrow and disc turn white.
  */
+/** A pad glyph without the drop shadow the legends give the dark ones: the keys are their own plates. */
+@Composable
+private fun FlatGlyph(button: String, size: Dp) {
+    CompositionLocalProvider(LocalPadShadow provides false) { ButtonGlyph(button, size) }
+}
+
 @Composable
 private fun KeyIcon(name: String, h: Dp, light: Boolean) {
     val ink = if (light) Color.White else Color(0xFF2B2D2C)
     when (name) {
         "LB" -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             CursorArrow(left = true, h * 0.62f, ink)
-            ButtonGlyph("LB", h * 0.78f)
+            FlatGlyph("LB", h * 0.78f)
         }
         "RB" -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            ButtonGlyph("RB", h * 0.78f)
+            FlatGlyph("RB", h * 0.78f)
             CursorArrow(left = false, h * 0.62f, ink)
         }
         "\u25B6" -> PlayDisc(h * 0.82f, ink, if (light) Color(0xFF4C9A2A) else Color.White)
-        else -> ButtonGlyph(name, h * 0.8f)
+        else -> FlatGlyph(name, h * 0.8f)
     }
 }
 

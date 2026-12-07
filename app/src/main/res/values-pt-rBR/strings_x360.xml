@@ -223,6 +223,9 @@
     <string name="x360_art_bad_key">O SteamGridDB não aceitou essa chave de API</string>
     <string name="x360_art_hero_saved">Hero definido para %1$s</string>
     <string name="x360_art_none">Nada encontrado ali para este jogo</string>
+    <string name="x360_art_no_title_id">Este jogo não tem Title ID, então não há o que buscar</string>
+    <string name="x360_art_unity_unreachable">Não foi possível obter a lista do XboxUnity (%1$s)</string>
+    <string name="x360_art_pictures_failed">Há capas na lista, mas as imagens não puderam ser carregadas (%1$s)</string>
     <string name="x360_art_too_big">Essa imagem é grande demais</string>
     <string name="x360_art_pick_hero">hero de %1$s</string>
     <string name="x360_art_pick_hero_sub">Escolha uma imagem para o bloco grande do início; a altura inteira sempre aparece.</string>

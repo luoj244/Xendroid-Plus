@@ -40,6 +40,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.compose.BackHandler
@@ -58,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
@@ -66,10 +69,16 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
@@ -79,6 +88,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.Density
@@ -89,6 +99,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import xendroid.compose.R
+import xendroid.compose.ui.x360.GuidePaper
+import xendroid.compose.ui.x360.GuideRing
+import xendroid.compose.ui.x360.GuideSpine
+import xendroid.compose.ui.x360.X360Colors
+import xendroid.compose.ui.x360.X360Ease
+import xendroid.compose.ui.x360.X360Gamerpic
+import xendroid.compose.ui.x360.capitalized
+import xendroid.compose.ui.x360.x360Style
 
 /** The app's top-level areas: the rail in touch mode, the Start menu in controller mode. */
 enum class XdArea(val label: Int, val optional: Boolean = false) {
@@ -120,6 +138,8 @@ interface XdNavigator {
     fun shortcut(shortcut: XdShortcut)
     /** Who plays (the guide's header); null before it is known. */
     val gamertag: String? get() = null
+    /** The player's picture as the profile screen saved it (an image request); null where they set none. */
+    val gamerpic: Any? get() = null
     /** Switch between touch and controller mode from the Start menu. */
     fun toggleInputMode() {}
     /** The side bar and the Start menu show the Xbox 360 Experience switch (the nav host has it). */
@@ -128,6 +148,8 @@ interface XdNavigator {
     val x360: Boolean get() = false
     /** Turn the Xbox 360 Experience on or off; [open] also goes to the library, where the dashboard shows. */
     fun setX360(on: Boolean, open: Boolean = on) {}
+    /** The Xbox 360 Experience's Start menu is the Xbox Guide, which lives on the dashboard: go there and open it. */
+    fun openXboxGuide() {}
 }
 
 val LocalXdNavigator = staticCompositionLocalOf<XdNavigator> {
@@ -525,6 +547,7 @@ fun XdSectionedScreen(
 @Composable
 private fun SecNavItem(s: XdSection, selected: Boolean, onSelect: (String) -> Unit, compact: Boolean) {
     val c = Xd.colors
+    val select = LocalSelectSound.current
     val shape = xdRound(9.dp)
     // Round 2: a section chosen by a link scrolls the list (a row in portrait) to it.
     val inView = remember { BringIntoViewRequester() }
@@ -535,7 +558,7 @@ private fun SecNavItem(s: XdSection, selected: Boolean, onSelect: (String) -> Un
         Modifier.bringIntoViewRequester(inView).then(if (compact) Modifier else Modifier.fillMaxWidth()).focusRing(shape)
             .heightIn(min = if (metro) 38.dp else 33.dp).clip(shape)
             .background(when { selected && metro -> c.acc; selected -> c.s3; else -> Color.Transparent })
-            .clickable(role = Role.Tab) { s.goTo?.invoke() ?: onSelect(s.id) }
+            .clickable(role = Role.Tab) { select?.invoke(); s.goTo?.invoke() ?: onSelect(s.id) }
             .semantics { this.selected = selected }
             .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -747,7 +770,9 @@ fun CHints(hints: List<XdHint>, modifier: Modifier = Modifier, trailing: String?
     ) {
         for (h in hints) {
             Row(
-                Modifier.clip(xdRound(8.dp)).then(if (h.onClick != null) Modifier.clickable(onClick = h.onClick) else Modifier),
+                // Not clipped in the Xbox 360 Experience: its corners are square anyway, and the clip cut the glyphs' shadows off at a box.
+                (if (XdSkin.x360) Modifier else Modifier.clip(xdRound(8.dp)))
+                    .then(if (h.onClick != null) Modifier.clickable(onClick = h.onClick) else Modifier),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 for (b in h.buttons.split('/')) ButtonGlyph(b, if (slim) 19.dp else 22.dp)
@@ -781,17 +806,28 @@ fun ButtonGlyph(button: String, size: Dp = 22.dp) {
         Stick(button, size)
         return
     }
+    if (XdSkin.x360 && button == "Back") {
+        BackPill(size)
+        return
+    }
+    if (XdSkin.x360 && button == "\u2261") {
+        MenuGlyph(size)
+        return
+    }
     val (bg, fg) = when (button) {
         "A" -> Color(0xFF3F9E1B) to Color.White
         "B" -> Color(0xFFD8352A) to Color.White
         "X" -> Color(0xFF1D7FD1) to Color.White
         "Y" -> Color(0xFFE0B015) to (if (XdSkin.x360) Color.White else Color(0xFF1D1600))
-        // The Xbox 360 Experience: a solid grey, so it reads on the light panels as well as the dark floor.
-        else -> (if (XdSkin.x360) Color(0xFF5C6160) else Color.White.copy(alpha = 0.2f)) to Color.White
+        // The Xbox 360 Experience: the pad's own charcoal, as the bumpers, triggers and Back are, so it reads on the light panels
+        // as well as the dark floor.
+        else -> (if (XdSkin.x360) PadDark else Color.White.copy(alpha = 0.2f)) to Color.White
     }
     val round = button.length == 1 && button[0].isLetter()
+    val glyphShape = if (round) CircleShape else xdRound(6.dp)
     Box(
-        Modifier.heightIn(min = size).widthIn(min = size).clip(if (round) CircleShape else xdRound(6.dp)).background(bg)
+        Modifier.heightIn(min = size).widthIn(min = size).then(if (XdSkin.x360 && bg == PadDark) Modifier.padShadow(glyphShape) else Modifier)
+            .clip(glyphShape).background(bg)
             .padding(horizontal = if (round) 0.dp else 6.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -810,7 +846,7 @@ private fun Bumper(label: String, size: Dp) {
     val shape = remember(left) { BumperShape(left) }
     val h = size * PAD_SCALE
     Box(
-        Modifier.height(h).widthIn(min = h * 1.5f).clip(shape).background(PadDark)
+        Modifier.height(h).widthIn(min = h * 1.5f).padShadow(shape).clip(shape).background(PadDark)
             .border(1.dp, Color.White.copy(alpha = 0.3f), shape)
             .padding(start = if (left) 8.dp else 5.dp, end = if (left) 5.dp else 8.dp),
         contentAlignment = Alignment.Center,
@@ -821,6 +857,30 @@ private fun Bumper(label: String, size: Dp) {
 }
 
 private const val PAD_SCALE = 0.95f
+
+/**
+ * A soft drop shadow for a dark pad glyph, so the charcoal stands off a grey floor as it does on the console: the glyph's own
+ * outline drawn once with a blurred shadow layer, behind the glyph (so it goes before the glyph's clip). A blur follows the
+ * outline and fades out, where stacked outlines left a hard-edged box.
+ */
+@Composable
+private fun Modifier.padShadow(shape: Shape): Modifier = if (!LocalPadShadow.current) this else drawBehind {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    drawIntoCanvas { it.drawOutline(outline, padShadowPaint()) }
+}
+
+/** False where the dark pad glyphs go without their shadow (the search keyboard's). */
+val LocalPadShadow = staticCompositionLocalOf { true }
+
+private fun Density.padShadowPaint(): Paint = Paint().apply {
+    color = PadDark
+    asFrameworkPaint().setShadowLayer(
+        PAD_SHADOW_BLUR.dp.toPx(), 0f, PAD_SHADOW_DROP.dp.toPx(), Color.Black.copy(alpha = PAD_SHADOW_ALPHA).toArgb(),
+    )
+}
+private const val PAD_SHADOW_DROP = 1f
+private const val PAD_SHADOW_BLUR = 2.5f
+private const val PAD_SHADOW_ALPHA = 0.40f
 /** The charcoal of the console's pad and bumpers. */
 private val PadDark = Color(0xFF494949)
 private val PadDisc = Color(0xFFA0A0A0)
@@ -882,7 +942,7 @@ private fun Trigger(label: String, size: Dp) {
     val shape = remember(left) { TriggerShape(left) }
     val h = size * 1.1f
     Box(
-        Modifier.height(h).width(h * 0.8f).clip(shape).background(PadDark).border(1.dp, Color.White.copy(alpha = 0.3f), shape)
+        Modifier.height(h).width(h * 0.8f).padShadow(shape).clip(shape).background(PadDark).border(1.dp, Color.White.copy(alpha = 0.3f), shape)
             .padding(bottom = h * 0.12f),
         contentAlignment = Alignment.Center,
     ) {
@@ -891,22 +951,60 @@ private fun Trigger(label: String, size: Dp) {
     }
 }
 
+/** The menu button: a charcoal disc with the three bars of its mark in white, as flat as the lettered buttons. */
+@Composable
+private fun MenuGlyph(size: Dp) {
+    val d = size * PAD_SCALE
+    Canvas(Modifier.size(d).padShadow(CircleShape).clip(CircleShape)) {
+        val s = this.size.minDimension
+        drawRect(PadDark)
+        val barW = s * 0.46f
+        val barT = s * 0.075f
+        for (i in -1..1) {
+            drawRoundRect(
+                Color.White, Offset((s - barW) / 2f, s / 2f + i * s * 0.17f - barT / 2f), Size(barW, barT),
+                cornerRadius = CornerRadius(barT / 2f),
+            )
+        }
+    }
+}
+
+/**
+ * The Back button in the dashboard's legend: flat like the A, B and X beside it, a pill as tall as they are with its name in
+ * white, in the charcoal of the bumpers and triggers. The lighter grey it was is the grey of the floor behind the legend,
+ * so it did not show.
+ */
+@Composable
+private fun BackPill(size: Dp) {
+    Box(
+        Modifier.height(size).widthIn(min = size).padShadow(RoundedCornerShape(percent = 50)).clip(RoundedCornerShape(percent = 50))
+            .background(PadDark).padding(horizontal = size * 0.36f),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("Back", style = XdText.tiny.copy(fontWeight = FontWeight.ExtraBold, fontSize = if (size < 20.dp) 9.sp else 10.sp),
+            color = Color.White, maxLines = 1)
+    }
+}
+
 /** L3 / R3 as the console draws a stick pressed in: a dark cap on its stem, a small arrow above, the side's letter on the cap. */
 @Composable
 private fun Stick(label: String, size: Dp) {
+    val shadow = LocalPadShadow.current
     val h = size * 1.1f
     Box(Modifier.size(h * 0.95f, h), contentAlignment = Alignment.TopCenter) {
         Canvas(Modifier.matchParentSize()) {
             val w = this.size.width
             val ht = this.size.height
-            drawPath(Path().apply {
-                moveTo(w * 0.38f, 0f); lineTo(w * 0.62f, 0f); lineTo(w * 0.5f, ht * 0.18f); close()
-            }, PadDark)
-            drawPath(Path().apply {
+            val arrow = Path().apply { moveTo(w * 0.38f, 0f); lineTo(w * 0.62f, 0f); lineTo(w * 0.5f, ht * 0.18f); close() }
+            val foot = Path().apply {
                 moveTo(w * 0.40f, ht * 0.60f); lineTo(w * 0.60f, ht * 0.60f); lineTo(w * 0.62f, ht * 0.86f)
                 lineTo(w * 0.84f, ht); lineTo(w * 0.16f, ht); lineTo(w * 0.38f, ht * 0.86f); close()
-            }, PadDark)
-            drawOval(PadDark, topLeft = Offset(0f, ht * 0.24f), size = Size(w, ht * 0.50f))
+            }
+            val cap = Path().apply { addOval(androidx.compose.ui.geometry.Rect(0f, ht * 0.24f, w, ht * 0.74f)) }
+            val parts = listOf(arrow, foot, cap)
+            // The shadow, as the other dark glyphs have it; the glyph itself goes over it.
+            if (shadow) drawIntoCanvas { c -> for (p in parts) c.drawPath(p, padShadowPaint()) }
+            for (p in parts) drawPath(p, PadDark)
         }
         Text(label.take(1), style = XdText.tiny.copy(fontWeight = FontWeight.ExtraBold, fontSize = if (size < 20.dp) 7.sp else 8.sp),
             color = Color.White, maxLines = 1, modifier = Modifier.padding(top = h * 0.37f))
@@ -1152,6 +1250,7 @@ private fun CSectioned(
 @Composable
 private fun CMenuItem(s: XdSection, selected: Boolean, onSelect: (String) -> Unit, requester: FocusRequester, portrait: Boolean) {
     val c = Xd.colors
+    val select = LocalSelectSound.current
     var focused by remember { mutableStateOf(false) }
     val shape = xdRound(12.dp)
     Row(
@@ -1167,7 +1266,7 @@ private fun CMenuItem(s: XdSection, selected: Boolean, onSelect: (String) -> Uni
             .heightIn(min = if (portrait) 38.dp else 42.dp)
             .clip(shape)
             .background(when { focused -> c.acc; selected -> if (XdSkin.x360) c.s3 else Color.White.copy(alpha = 0.11f); else -> Color.Transparent })
-            .clickable(role = Role.Tab) { s.goTo?.invoke() ?: onSelect(s.id) }
+            .clickable(role = Role.Tab) { select?.invoke(); s.goTo?.invoke() ?: onSelect(s.id) }
             .semantics { this.selected = selected }
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1201,65 +1300,180 @@ private fun CPanel(section: XdSection?, modifier: Modifier, portrait: Boolean, t
     } else Column(modifier.fillMaxSize().then(pad)) { head(); section.content?.invoke(this) }
 }
 
-/** The Start menu of controller mode: who plays, the areas, and switching to touch mode. */
+/** One line of the Start menu. */
+private class GuideEntry(val icon: ImageVector, @androidx.annotation.StringRes val label: Int, val action: () -> Unit)
+
+/**
+ * The Start menu of controller mode: who plays, the areas, and switching to touch mode. In the Xbox 360 Experience it is
+ * drawn as the console's blade.
+ */
 @Composable
 fun CGuide(onDismiss: () -> Unit) {
     val nav = LocalXdNavigator.current
+    val toggle = rememberX360Switch()
+    val areas = buildList {
+        add(GuideEntry(XdIcons.grid, R.string.xd_guide_library) { nav.area(XdArea.GAMES) })
+        if (xendroid.compose.core.AllFilesAccess.isSupported) {
+            add(GuideEntry(XdIcons.folder, R.string.lib_menu_folders) { nav.shortcut(XdShortcut.FOLDERS) })
+        }
+        add(GuideEntry(XdIcons.box, R.string.xd_area_content) { nav.area(XdArea.CONTENT) })
+        add(GuideEntry(XdIcons.user, R.string.xd_area_profiles) { nav.area(XdArea.PROFILES) })
+        add(GuideEntry(XdIcons.controller, R.string.xd_area_controls) { nav.area(XdArea.CONTROLS) })
+        add(GuideEntry(XdIcons.chip, R.string.xd_area_drivers) { nav.area(XdArea.DRIVERS) })
+        add(GuideEntry(XdIcons.gear, R.string.xd_guide_settings) { nav.area(XdArea.SETTINGS) })
+        add(GuideEntry(XdIcons.bug, R.string.xd_guide_diagnostics) { nav.shortcut(XdShortcut.DIAGNOSTICS) })
+        add(GuideEntry(XdIcons.ab, R.string.xd_guide_compare) { nav.shortcut(XdShortcut.COMPARE) })
+        add(GuideEntry(XdIcons.info, R.string.xd_guide_about) { nav.shortcut(XdShortcut.ABOUT) })
+    }
+    val modes = buildList {
+        toggle?.let { go -> add(GuideEntry(XdIcons.tiles, if (nav.x360) R.string.x360_switch_turn_off else R.string.x360_switch_turn_on) { go() }) }
+        add(GuideEntry(XdIcons.hand, R.string.xd_guide_use_touch) { nav.toggleInputMode() })
+    }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         XdDialogEdgeToEdge()
-        val c = Xd.colors
-        val first = remember { FocusRequester() }
-        Box(
-            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.58f))
-                .tapOnly(onDismiss)
-                .onPreviewKeyEvent { e -> if (padButtonOf(e) == PadButton.START) { onDismiss(); true } else false },
+        if (XdSkin.x360) X360StartMenu(nav.gamertag, nav.gamerpic, areas, modes, onDismiss) else PlainStartMenu(nav.gamertag, areas, modes, onDismiss)
+    }
+}
+
+@Composable
+private fun PlainStartMenu(gamertag: String?, areas: List<GuideEntry>, modes: List<GuideEntry>, onDismiss: () -> Unit) {
+    val c = Xd.colors
+    val first = remember { FocusRequester() }
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.58f))
+            .tapOnly(onDismiss)
+            .onPreviewKeyEvent { e -> if (padButtonOf(e) == PadButton.START) { onDismiss(); true } else false },
+    ) {
+        Column(
+            Modifier.fillMaxHeight().widthIn(max = 320.dp).fillMaxWidth(0.86f)
+                .background(Brush.verticalGradient(listOf(Color(0xFF151B18), Color(0xFF0D110F))))
+                .tapOnly {}
+                .windowInsetsPadding(WindowInsets.safeDrawing.part(top = true, start = true, bottom = true))
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Column(
-                Modifier.fillMaxHeight().widthIn(max = 320.dp).fillMaxWidth(0.86f)
-                    .background(Brush.verticalGradient(
-                        if (XdSkin.x360) listOf(Color(0xFF353938), Color(0xFF222524)) else listOf(Color(0xFF151B18), Color(0xFF0D110F))))
-                    .tapOnly {}
-                    .windowInsetsPadding(WindowInsets.safeDrawing.part(top = true, start = true, bottom = true))
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(c.s3), contentAlignment = Alignment.Center) {
-                        Icon(XdIcons.user, null, Modifier.size(22.dp), tint = c.fg2)
-                    }
-                    Column {
-                        Text(nav.gamertag ?: stringResource(R.string.xd_guide_no_profile), style = XdText.h1.copy(fontSize = 19.sp), color = c.fg)
-                        Text(stringResource(R.string.xd_guide_active), style = XdText.small, color = c.fg3)
-                    }
+            Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(c.s3), contentAlignment = Alignment.Center) {
+                    Icon(XdIcons.user, null, Modifier.size(22.dp), tint = c.fg2)
                 }
-                val items = buildList {
-                    add(Triple(XdIcons.grid, R.string.xd_guide_library) { nav.area(XdArea.GAMES) })
-                    if (xendroid.compose.core.AllFilesAccess.isSupported) {
-                        add(Triple(XdIcons.folder, R.string.lib_menu_folders) { nav.shortcut(XdShortcut.FOLDERS) })
-                    }
-                    add(Triple(XdIcons.box, R.string.xd_area_content) { nav.area(XdArea.CONTENT) })
-                    add(Triple(XdIcons.user, R.string.xd_area_profiles) { nav.area(XdArea.PROFILES) })
-                    add(Triple(XdIcons.controller, R.string.xd_area_controls) { nav.area(XdArea.CONTROLS) })
-                    add(Triple(XdIcons.chip, R.string.xd_area_drivers) { nav.area(XdArea.DRIVERS) })
-                    add(Triple(XdIcons.gear, R.string.xd_guide_settings) { nav.area(XdArea.SETTINGS) })
-                    add(Triple(XdIcons.bug, R.string.xd_guide_diagnostics) { nav.shortcut(XdShortcut.DIAGNOSTICS) })
-                    add(Triple(XdIcons.ab, R.string.xd_guide_compare) { nav.shortcut(XdShortcut.COMPARE) })
-                    add(Triple(XdIcons.info, R.string.xd_guide_about) { nav.shortcut(XdShortcut.ABOUT) })
+                Column {
+                    Text(gamertag ?: stringResource(R.string.xd_guide_no_profile), style = XdText.h1.copy(fontSize = 19.sp), color = c.fg)
+                    Text(stringResource(R.string.xd_guide_active), style = XdText.small, color = c.fg3)
                 }
-                items.forEachIndexed { i, (icon, label, go) ->
-                    GuideItem(icon, stringResource(label), if (i == 0) Modifier.focusRequester(first) else Modifier) { onDismiss(); go() }
-                }
-                Spacer(Modifier.height(12.dp))
-                rememberX360Switch()?.let { toggle ->
-                    val label = if (nav.x360) R.string.x360_switch_turn_off else R.string.x360_switch_turn_on
-                    GuideItem(XdIcons.tiles, stringResource(label)) { onDismiss(); toggle() }
-                }
-                GuideItem(XdIcons.hand, stringResource(R.string.xd_guide_use_touch)) { onDismiss(); nav.toggleInputMode() }
             }
+            areas.forEachIndexed { i, e ->
+                GuideItem(e.icon, stringResource(e.label), if (i == 0) Modifier.focusRequester(first) else Modifier) { onDismiss(); e.action() }
+            }
+            Spacer(Modifier.height(12.dp))
+            modes.forEach { e -> GuideItem(e.icon, stringResource(e.label)) { onDismiss(); e.action() } }
         }
-        LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+}
+
+/**
+ * The Start menu in the Xbox 360 Experience: the console's guide blade docked at the left over the dimmed screen. The player's
+ * picture and name above it, a light column of lines with the chosen one in green, the buttons under it.
+ */
+@Composable
+private fun X360StartMenu(gamertag: String?, picture: Any?, areas: List<GuideEntry>, modes: List<GuideEntry>, onDismiss: () -> Unit) {
+    val first = remember { FocusRequester() }
+    val slide = remember { Animatable(0f) }
+    val name = gamertag?.ifBlank { null } ?: stringResource(R.string.x360_player)
+    val shade = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 4f)
+    val swap = LocalSwapConfirm.current
+    LaunchedEffect(Unit) {
+        runCatching { first.requestFocus() }
+        slide.animateTo(1f, tween(240, easing = X360Ease))
+    }
+    BoxWithConstraints(
+        Modifier.fillMaxSize()
+            .graphicsLayer { alpha = slide.value }
+            .background(Color.Black.copy(alpha = 0.74f))
+            .tapOnly(onDismiss)
+            .onPreviewKeyEvent { e -> if (padButtonOf(e) == PadButton.START) { onDismiss(); true } else false },
+    ) {
+        val panelW = minOf(340.dp, maxWidth * 0.86f)
+        Column(
+            Modifier.fillMaxHeight().width(panelW)
+                .graphicsLayer { translationX = -(1f - slide.value) * 28.dp.toPx() }
+                .tapOnly {}
+                .windowInsetsPadding(WindowInsets.safeDrawing.part(top = true, start = true, bottom = true))
+                .padding(start = 10.dp, top = 12.dp, bottom = 6.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                X360Gamerpic(picture, Modifier.size(46.dp).border(2.dp, Color.White))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        name, style = x360Style(20.dp, FontWeight.SemiBold).copy(shadow = shade), color = Color.White,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        stringResource(R.string.xd_guide_active), style = x360Style(13.dp).copy(shadow = shade),
+                        color = Color.White.copy(alpha = 0.7f), maxLines = 1,
+                    )
+                }
+                GuideRing(24.dp)
+            }
+            Row(
+                Modifier.weight(1f).fillMaxWidth()
+                    // A soft shade where the blade meets the dimmed screen.
+                    .drawBehind {
+                        val reach = 14.dp.toPx()
+                        drawRect(
+                            Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.3f), Color.Transparent), startX = size.width, endX = size.width + reach),
+                            Offset(size.width, 0f), Size(reach, size.height),
+                        )
+                    },
+            ) {
+                // The spine of the blade, with no name on it.
+                Box(Modifier.width(16.dp).fillMaxHeight().background(GuideSpine))
+                Column(Modifier.weight(1f).fillMaxHeight().background(GuidePaper).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+                    areas.forEachIndexed { i, e ->
+                        X360StartLine(e, if (i == 0) Modifier.focusRequester(first) else Modifier) { onDismiss(); e.action() }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    modes.forEach { e -> X360StartLine(e, Modifier) { onDismiss(); e.action() } }
+                }
+            }
+            CHints(
+                listOf(
+                    XdHint(if (swap) "B" else "A", stringResource(R.string.xd_hint_select)),
+                    XdHint(if (swap) "A" else "B", stringResource(R.string.xd_hint_back)),
+                ),
+                Modifier.padding(top = 4.dp), scrim = false, height = 34.dp,
+            )
+        }
+    }
+}
+
+/** A line of the Xbox 360 Start menu: ink on the light column, white on green where the focus is. */
+@Composable
+private fun X360StartLine(entry: GuideEntry, modifier: Modifier, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val select = LocalSelectSound.current
+    val ink = if (focused) Color.White else X360Colors.ink
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 46.dp)
+            .onFocusChanged { focused = it.isFocused }.focusMoveSound()
+            .background(if (focused) X360Colors.green else Color.Transparent)
+            .then(if (focused) Modifier else Modifier.drawBehind {
+                drawLine(Color(0x24000000), Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1f)
+            })
+            .clickable(role = Role.Button) { select?.invoke(); onClick() }
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(entry.icon, null, Modifier.size(22.dp), tint = if (focused) Color.White else Color(0xFF4A4F4D))
+        Text(
+            stringResource(entry.label).capitalized(), style = x360Style(18.dp, if (focused) FontWeight.SemiBold else FontWeight.Normal),
+            color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+        )
     }
 }
 

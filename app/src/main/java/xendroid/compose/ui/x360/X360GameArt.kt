@@ -72,6 +72,7 @@ import coil.request.ImageRequest
 import coil.transform.Transformation
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import xendroid.compose.R
@@ -116,6 +117,8 @@ internal fun X360GameArt(
     onBoxArtFile: () -> Unit,
     onClearBoxArt: () -> Unit,
     onDismiss: () -> Unit,
+    /** The page has begun to slide away (onDismiss follows when it is gone), so the page under it can start coming back. */
+    onClosing: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val toast = LocalXdToast.current
@@ -167,8 +170,11 @@ internal fun X360GameArt(
         leaving = true
         saveKey()
         sound(X360Sound.CLOSE)
+        // The game's page under this one starts to return first: a short lead, then this slides away over it.
+        onClosing()
         scope.launch {
-            show.animateTo(0f, tween(160))
+            delay(ART_CLOSE_LEAD_MS)
+            show.animateTo(0f, tween(180))
             onDismiss()
         }
     }
@@ -402,11 +408,15 @@ internal fun X360GameArt(
                                 ArtSource.STEAMGRIDDB -> SteamGridDb.find(
                                     key, name, if (slotPicked == ArtSlot.BOX) SteamGridDb.Kind.GRID else SteamGridDb.Kind.HERO,
                                 )
-                                ArtSource.UNITY -> titleId?.let { BoxArtScraper.unity(it) }.orEmpty()
+                                ArtSource.UNITY -> BoxArtScraper.unityList(titleId ?: error(context.getString(R.string.x360_art_no_title_id)))
                                 ArtSource.FILES -> emptyList()
                             }
                         }.recoverCatching {
-                            if (it is SteamGridDb.BadKey) error(context.getString(R.string.x360_art_bad_key)) else throw it
+                            when (it) {
+                                is SteamGridDb.BadKey -> error(context.getString(R.string.x360_art_bad_key))
+                                is java.io.IOException -> error(context.getString(R.string.x360_art_unity_unreachable, it.message ?: it.javaClass.simpleName))
+                                else -> throw it
+                            }
                         }
                     }
                 },
@@ -428,6 +438,9 @@ internal fun X360GameArt(
         }
     }
 }
+
+/** How long the game's page has to itself before the art page starts to slide away. */
+private const val ART_CLOSE_LEAD_MS = 70L
 
 /** The green band over the sheet, as the console's dialogs have: the name in white, what to do under it. */
 @Composable
@@ -650,6 +663,8 @@ private fun X360ArtChoices(
     var choices by remember { mutableStateOf<List<BoxArtScraper.Candidate>?>(null) }
     // The pictures that didn't load (some covers are gone from where they were listed).
     val broken = remember { mutableStateListOf<String>() }
+    // Why the last of them didn't, to say when none would.
+    var whyBroken by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf<String?>(null) }
     var sel by remember { mutableIntStateOf(0) }
     var leaving by remember { mutableStateOf(false) }
@@ -775,7 +790,9 @@ private fun X360ArtChoices(
                             CircularProgressIndicator(Modifier.size(m.px(40f)), color = X360Colors.green, strokeWidth = 3.dp)
                         }
                         shown.isNullOrEmpty() -> Text(
-                            stringResource(R.string.x360_art_none), style = x360Style(m.px(20f).coerceAtLeast(12.dp), FontWeight.Light),
+                            // Listed but none would load, or nothing listed.
+                            if (choices.isNullOrEmpty()) stringResource(R.string.x360_art_none)
+                            else stringResource(R.string.x360_art_pictures_failed, (whyBroken ?: "?").take(80)), style = x360Style(m.px(20f).coerceAtLeast(12.dp), FontWeight.Light),
                             color = X360Colors.ink, modifier = Modifier.padding(horizontal = side),
                         )
                         else -> LazyRow(
@@ -789,7 +806,7 @@ private fun X360ArtChoices(
                                     m = m, choice = choice, w = m.px(cardW), h = m.px(cardH), imgW = m.px(imgW), imgH = m.px(imgH),
                                     front = !wide, band = wide && choice.source != BoxArtScraper.Source.STEAMGRIDDB,
                                     focused = i == chosen, saving = saving == choice.url,
-                                    onBroken = { broken.add(choice.thumb) },
+                                    onBroken = { e -> broken.add(choice.thumb); whyBroken = e.message ?: e.javaClass.simpleName },
                                     onTap = { pick(i) },
                                 )
                             }
@@ -815,7 +832,7 @@ private fun ChoiceCard(
     band: Boolean,
     focused: Boolean,
     saving: Boolean,
-    onBroken: () -> Unit,
+    onBroken: (Throwable) -> Unit,
     onTap: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -850,7 +867,7 @@ private fun ChoiceCard(
     ) {
         Box(Modifier.size(imgW, imgH).background(Color(0xFF9EA3A2))) {
             AsyncImage(request, null, Modifier.fillMaxSize(), contentScale = if (front) ContentScale.Crop else ContentScale.FillHeight,
-                onError = { onBroken() })
+                onError = { onBroken(it.result.throwable) })
             if (saving) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(m.px(30f)), color = X360Colors.green, strokeWidth = 3.dp)

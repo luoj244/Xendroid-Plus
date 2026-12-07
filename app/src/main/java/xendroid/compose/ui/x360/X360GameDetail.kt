@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -61,6 +62,7 @@ import coil.compose.AsyncImage
 import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import xendroid.compose.PadBack
 import xendroid.compose.R
 import xendroid.compose.data.CoverStore
 import xendroid.compose.data.Game
@@ -108,6 +110,10 @@ internal fun X360GameDetail(
     onSettings: () -> Unit,
     onArt: () -> Unit,
     onDismiss: () -> Unit,
+    /** The legend along the foot steps aside: while another page is over this one, until it has begun to slide away. */
+    legendHidden: Boolean = paused,
+    /** The device's own Back key (a pad's Back button) opens the Guide from here, as on the dashboard; B still closes the page. */
+    onOpenGuide: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val sound = LocalX360Sound.current
@@ -242,7 +248,10 @@ internal fun X360GameDetail(
         }
     }
 
-    BackHandler(enabled = !paused) { close() }
+    BackHandler(enabled = !paused) {
+        val guide = onOpenGuide
+        if (!PadBack.fromButton && guide != null) guide() else close()
+    }
 
     Box(
         Modifier
@@ -465,14 +474,25 @@ internal fun X360GameDetail(
             // The pad's buttons along the foot: A select, B back, Y pins. Left out while another screen (the art) is over the page
             // with buttons of its own.
             val onSelect: () -> Unit = { activate() }
-            if (!paused) X360Legend(
+            // It fades out when a page opens over this one and back as that page begins to slide away (read in the draw step, so a
+            // fade does not recompose the page), and takes no taps while it is out.
+            val legendFade = animateFloatAsState(
+                if (legendHidden) 0f else 1f,
+                if (legendHidden) tween(140) else tween(180, easing = X360Ease),
+                label = "x360-detail-legend",
+            )
+            X360Legend(
                 m,
                 listOf(
-                    Triple(if (swap) "B" else "A", stringResource(R.string.x360_select), onSelect),
-                    Triple(if (swap) "A" else "B", stringResource(R.string.x360_back), { close() }),
-                    Triple("Y", stringResource(if (pinned) R.string.x360_unpin else R.string.x360_pin), { onPin() }),
+                    Triple(if (swap) "B" else "A", stringResource(R.string.x360_select), { if (!legendHidden) onSelect() }),
+                    Triple(if (swap) "A" else "B", stringResource(R.string.x360_back), { if (!legendHidden) close() }),
+                    Triple("Y", stringResource(if (pinned) R.string.x360_unpin else R.string.x360_pin), { if (!legendHidden) onPin() }),
                 ),
-                modifier = Modifier.offset(m.canvasX + m.margin, m.canvasY + m.canvasH - m.px(56f)),
+                modifier = Modifier.graphicsLayer {
+                    val f = legendFade.value
+                    alpha = f
+                    translationY = (1f - f) * 8.dp.toPx()
+                }.offset(m.canvasX + m.margin, m.canvasY + m.canvasH - m.px(56f)),
             )
         }
     }

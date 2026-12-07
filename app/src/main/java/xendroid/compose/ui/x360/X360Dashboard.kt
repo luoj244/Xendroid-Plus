@@ -219,6 +219,8 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     var editing by rememberSaveable { mutableStateOf(false) }
     // The Guide (Back + Start, the Xbox / Home button, or the player in the corner).
     var guideOpen by remember { mutableStateOf(false) }
+    // The Guide has begun to slide away: the legend along the foot can start coming back under it.
+    var guideClosing by remember { mutableStateOf(false) }
     // The tile being customized (its own picture and name): X or a long press on an app's tile.
     var customizing by remember { mutableStateOf<X360TileSpec?>(null) }
     // The game whose page is open (X, or a long press, on a game): its hero, tiles and details.
@@ -227,6 +229,8 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     var gameMenuTile by remember { mutableIntStateOf(0) }
     // The game whose box art is being picked from what was found online.
     var artPicker by remember { mutableStateOf<Game?>(null) }
+    // The art page has begun to slide away: the game's page under it can start bringing its legend back.
+    var artClosing by remember { mutableStateOf(false) }
     // Box art being looked up for the whole library.
     var findingAll by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -329,36 +333,54 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
         }
     }
     val tabLabels = X360Channel.entries.map { stringResource(it.label) }
+    // Home also leaves the pages the Guide may be up over (a game's page, a games list).
+    val goHome: () -> Unit = { gameMenu = null; view = null; viewQuery = ""; headerFocused = false; goTo(X360Channel.HOME.ordinal) }
+    val findAllArt: () -> Unit = {
+        if (!findingAll) {
+            findingAll = true
+            toast.show(context.getString(R.string.x360_boxart_all_start))
+            scope.launch {
+                val sweep = viewModel.findAllBoxArt(games)
+                findingAll = false
+                // Nothing looked for (every game has a cover of yours, or none has an id) is said
+                // as that, not as "0 of 0 found".
+                toast.show(
+                    when {
+                        sweep.looked == 0 && sweep.hadOne == 0 && sweep.noId > 0 -> context.getString(R.string.x360_boxart_all_noid)
+                        sweep.looked == 0 -> context.getString(R.string.x360_boxart_all_have)
+                        sweep.found == 0 -> context.getString(R.string.x360_boxart_all_none, sweep.looked)
+                        else -> context.getString(R.string.x360_boxart_all_done, sweep.found, sweep.looked)
+                    },
+                )
+            }
+        }
+    }
     val guideTabs = x360GuideTabs(
         data = data,
         soundsOn = soundsOn,
         actions = pageActions,
-        home = { headerFocused = false; goTo(X360Channel.HOME.ordinal) },
-        findAllArt = {
-            if (!findingAll) {
-                findingAll = true
-                toast.show(context.getString(R.string.x360_boxart_all_start))
-                scope.launch {
-                    val sweep = viewModel.findAllBoxArt(games)
-                    findingAll = false
-                    // Nothing looked for (every game has a cover of yours, or none has an id) is said
-                    // as that, not as "0 of 0 found".
-                    toast.show(
-                        when {
-                            sweep.looked == 0 && sweep.hadOne == 0 && sweep.noId > 0 -> context.getString(R.string.x360_boxart_all_noid)
-                            sweep.looked == 0 -> context.getString(R.string.x360_boxart_all_have)
-                            sweep.found == 0 -> context.getString(R.string.x360_boxart_all_none, sweep.looked)
-                            else -> context.getString(R.string.x360_boxart_all_done, sweep.found, sweep.looked)
-                        },
-                    )
-                }
-            }
-        },
+        home = goHome,
+        findAllArt = findAllArt,
     )
     fun openGuide() {
-        if (guideOpen || booting || picking || editing || gameMenu != null || artPicker != null) return
+        if (guideOpen || booting || picking || editing || artPicker != null) return
         sound(X360Sound.OPEN)
         guideOpen = true
+    }
+    // The Guide opened over Settings (or another screen the tiles open) sends what only the dashboard can do, once it is up.
+    val ask = X360GuideRequest.ask
+    LaunchedEffect(ask, booting, picking) {
+        if (ask != null && !booting && !picking) {
+            delay(160)
+            X360GuideRequest.ask = null
+            when (ask) {
+                is X360GuideAsk.Play -> games.firstOrNull { it.stableId == ask.stableId }?.let { actions.play(it) }
+                is X360GuideAsk.OpenView -> { viewQuery = ask.query; view = ask.filterKey }
+                X360GuideAsk.SignInOrOut -> pageActions.signInOrOut()
+                X360GuideAsk.FindAllArt -> findAllArt()
+                X360GuideAsk.Home -> goHome()
+            }
+        }
     }
     ConsoleImmersive()
     ConsoleVolumeButtons()
@@ -467,6 +489,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                             profileLine = profileLine,
                             profilePicture = profilePicture,
                             paused = editing || booting || picking || guideOpen || customizing != null || gameMenu != null || artPicker != null,
+                            legendHidden = { guideOpen && !guideClosing },
                             onChannel = goTo,
                             onHeaderFocused = { headerFocused = it },
                             onProfile = { openGuide() },
@@ -488,10 +511,11 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                             onDetails = pageActions.details,
                             onPin = pageActions.pin,
                             onBack = { sound(X360Sound.CLOSE); view = null; viewQuery = "" },
+                            paused = guideOpen,
+                            onOpenGuide = { openGuide() },
                         )
                     }
                 }
-                if (guideOpen) X360Guide(m, profileName, profileLine, guideTabs, onClose = { guideOpen = false }, profilePicture = profilePicture)
             }
             if (editing) X360Keyboard(query, { typed ->
                 sound(X360Sound.KEY)
@@ -506,13 +530,26 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                     art = art(g),
                     pinned = data.favorite(g),
                     played = data.played(g),
-                    paused = artPicker != null,
+                    paused = artPicker != null || guideOpen,
+                    legendHidden = (artPicker != null && !artClosing) || (guideOpen && !guideClosing),
+                    onOpenGuide = { openGuide() },
                     startTile = gameMenuTile,
                     onPlay = { actions.play(g) },
                     onPin = { pageActions.pin(g) },
                     onSettings = { links.onOpenGameSettings(g) },
                     onArt = { artPicker = g },
                     onDismiss = { gameMenu = null },
+                )
+            }
+            // The Guide, over the pages (the dashboard, a games list, a game's page); the art page opens from a game's page and is not
+            // up with it.
+            if (guideOpen) BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
+                val m = remember(maxWidth, maxHeight) { X360Metrics.of(maxWidth, maxHeight) }
+                X360Guide(
+                    m, profileName, profileLine, guideTabs,
+                    onClosing = { guideClosing = true },
+                    onClose = { guideOpen = false; guideClosing = false },
+                    profilePicture = profilePicture,
                 )
             }
             artPicker?.let { g ->
@@ -526,11 +563,12 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                     onBoxArtFile = { actions.pickCover(g) },
                     onClearBoxArt = { actions.ownIcon(g) },
                     // The game's page is still up under it, with the new picture behind it.
-                    onDismiss = { artPicker = null },
+                    onClosing = { artClosing = true },
+                    onDismiss = { artPicker = null; artClosing = false },
                 )
             }
             customizing?.let { spec ->
-                X360TileSheet(spec, onDismiss = { sound(X360Sound.CLOSE); customizing = null })
+                X360TileSheet(spec, onDismiss = { sound(X360Sound.CLOSE); customizing = null }, onOpenGuide = { openGuide() })
             }
             if (actions.preparing) {
                 CircularProgressIndicator(Modifier.align(Alignment.BottomEnd).padding(28.dp).size(30.dp), color = X360Colors.green, strokeWidth = 3.dp)
@@ -610,6 +648,8 @@ private fun X360Channels(
     profilePicture: Any?,
     /** The search keyboard or the startup has the keys; the channels take them back after. */
     paused: Boolean,
+    /** The Guide is up (and not yet sliding away): it has its own button hints, so the legend along the foot steps aside. */
+    legendHidden: () -> Boolean,
     onChannel: (Int) -> Unit,
     onHeaderFocused: (Boolean) -> Unit,
     onProfile: () -> Unit,
@@ -840,15 +880,30 @@ private fun X360Channels(
         val onSelect: () -> Unit = { select() }
         val onBack: () -> Unit = { backDispatcher?.onBackPressed() }
         val onDetails: () -> Unit = { details() }
+        // The Guide shows its own hints over this one, so this fades out while it is up (and takes no taps), and fades back as the
+        // Guide slides away. The state is read in a flow and in the draw step, so none of it recomposes the channels.
+        val hiddenNow by rememberUpdatedState(legendHidden)
+        val legendFade = remember { Animatable(1f) }
+        LaunchedEffect(Unit) {
+            snapshotFlow { hiddenNow() }.collect { hide ->
+                scope.launch { legendFade.animateTo(if (hide) 0f else 1f, if (hide) tween(140) else tween(180, easing = X360Ease)) }
+            }
+        }
+        val live: (() -> Unit) -> (() -> Unit) = { act -> { if (!hiddenNow()) act() } }
         X360Legend(
             m,
             listOf(
-                Triple(if (swap) "B" else "A", stringResource(R.string.x360_select), onSelect),
-                Triple(if (swap) "A" else "B", stringResource(R.string.x360_back), onBack),
-                Triple("X", stringResource(R.string.x360_details), onDetails),
-                Triple("Back", stringResource(R.string.x360_legend_guide), onProfile),
+                Triple(if (swap) "B" else "A", stringResource(R.string.x360_select), live(onSelect)),
+                Triple(if (swap) "A" else "B", stringResource(R.string.x360_back), live(onBack)),
+                Triple("X", stringResource(R.string.x360_details), live(onDetails)),
+                Triple("Back", stringResource(R.string.x360_legend_guide), live(onProfile)),
             ),
-            modifier = Modifier.zIndex(2f).offset(m.canvasX + m.margin, m.canvasY + m.canvasH - m.px(56f)),
+            modifier = Modifier.zIndex(2f).graphicsLayer {
+                val f = legendFade.value
+                alpha = f
+                translationY = (1f - f) * 8.dp.toPx()
+            }
+                .offset(m.canvasX + m.margin, m.canvasY + m.canvasH - m.px(56f)),
         )
     }
     LaunchedEffect(paused) { if (!paused) runCatching { focus.requestFocus() } }

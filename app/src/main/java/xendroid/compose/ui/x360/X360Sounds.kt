@@ -25,6 +25,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import xendroid.compose.R
 import xendroid.compose.ui.design.LocalFocusMove
+import xendroid.compose.ui.design.LocalSelectSound
 
 /**
  * Plays [X360Synth]'s sounds with little delay: each is rendered once into the app's cache as a
@@ -280,6 +281,9 @@ internal fun rememberInGameGuideSound(active: Boolean): (X360Sound) -> Boolean {
     }
 }
 
+/** What the screens past the dashboard keep loaded: the Guide's sounds (it opens over them) and what its lines play. */
+private val SETTINGS_SCREEN_SOUNDS = IN_GAME_GUIDE_SOUNDS + setOf(X360Sound.EDGE, X360Sound.LAUNCH)
+
 /** A screen taking focus as it opens is not a move: this long after it opens, none sounds. */
 private const val OPEN_QUIET_MS = 600L
 
@@ -297,8 +301,11 @@ internal fun ProvideSettingsMove(screen: String?, active: Boolean, content: @Com
     val context = LocalContext.current
     val live = active && rememberX360Sounds()
     val player = remember(live, X360Custom.revision) { if (live) X360SoundPlayer(context.applicationContext) else null }
-    DisposableEffect(player) { onDispose { player?.release() } }
-    LaunchedEffect(player) { player?.load(setOf(X360Sound.MOVE_SETTINGS)) }
+    // Let go a moment late: a line that leaves for another screen (the dashboard, which this player is not for) is heard to its end.
+    DisposableEffect(player) {
+        onDispose { player?.let { p -> android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ p.release() }, 1500L) } }
+    }
+    LaunchedEffect(player) { player?.load(SETTINGS_SCREEN_SOUNDS) }
     val openedAt = rememberUpdatedState(remember(screen) { SystemClock.uptimeMillis() })
     val move: (() -> Unit)? = remember(player) {
         var last = 0L
@@ -312,7 +319,11 @@ internal fun ProvideSettingsMove(screen: String?, active: Boolean, content: @Com
             }
         }
     }
-    CompositionLocalProvider(LocalFocusMove provides move) { content() }
+    // A category chosen in a list (A or a tap): the select sound of the dashboard's tiles.
+    val select: (() -> Unit)? = remember(player) { player?.let { p -> { p.play(X360Sound.SELECT); Unit } } }
+    // The Guide over one of these screens plays through this player, as the dashboard's plays through its own.
+    val play: (X360Sound) -> Boolean = remember(player) { { sound: X360Sound -> player?.play(sound) ?: false } }
+    CompositionLocalProvider(LocalFocusMove provides move, LocalSelectSound provides select, LocalX360Sound provides play) { content() }
 }
 
 /** A recording as the dashboard plays it: 16-bit PCM, silence trimmed off, its loudest sample brought to a level, written as a plain WAV. */
