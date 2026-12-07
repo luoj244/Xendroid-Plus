@@ -431,9 +431,11 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
         if (!booting && !picking && view == null) snapshotFlow { entry.value >= 1f }.collect { stage.ready = it }
         else stage.ready = false
     }
-    // The visitor on the home page is not seen there again once the player has gone on to another channel.
+    // The visitor on the home page is not seen there again once the player has gone on to another channel, whether or
+    // not it had come on yet: a player who goes straight to the social page finds the avatar running in there, and it
+    // must not turn up on the home page afterwards to wave and run off again.
     LaunchedEffect(stage.settled) {
-        if (stage.homeStarted && stage.settled != -1 && stage.settled != X360Channel.HOME.ordinal) stage.homeSpent = true
+        if (stage.settled != -1 && stage.settled != X360Channel.HOME.ordinal) stage.homeSpent = true
     }
 
     CompositionLocalProvider(LocalX360Sound provides sound, LocalX360PlayerXuid provides player?.xuid, LocalX360Stage provides stage) {

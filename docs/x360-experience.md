@@ -239,7 +239,7 @@ Windows; they are written anew for Android, with none of DashX360's code or artw
   put back to home behind the studio floor the moment the profile is chosen, so the page the player came from is not seen for a
   moment as the profile page fades. Whether the social figure runs in is read afresh from the session (a page that was
   set up again for the last player does not keep that answer), and is held once the figure is on stage, so the new player's
-  entrance is never skipped, however quickly they come to the page. The visit and the entrance are made once per sign-in: a settings screen or a game opened from the dashboard and closed again brings it back as it was, with nobody waving and the figure already standing, until a different profile is signed in (or the experience is turned off and on). A file without an exit
+  entrance is never skipped, however quickly they come to the page. A player who goes on to another channel before the visitor has come on does not get the visit later: the avatar is the one on the social page by then. The visit and the entrance are made once per sign-in: a settings screen or a game opened from the dashboard and closed again brings it back as it was, with nobody waving and the figure already standing, until a different profile is signed in (or the experience is turned off and on). A file without an exit
   keeps its visitor on the home page. Any rigged glTF binary works the same way, so the feature does not
   depend on that site. Only a file the player chose is ever used; nothing is bundled.
 - **Backup** (Settings → Interface): **Export** saves the startup video, sounds, tile pictures and
