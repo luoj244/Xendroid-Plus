@@ -86,6 +86,8 @@ internal fun BoxScope.X360StandingAvatar(
     cast: AvatarCast? = null,
     reachLeft: Dp = 0.dp,
     reachRight: Dp = 0.dp,
+    /** The figure is up (see [X360Avatar]'s). */
+    onReady: () -> Unit = {},
 ) {
     // Where the figure's head and feet fall in its picture, told by the avatar once it is read.
     var fit by remember(xuid) { mutableStateOf(AvatarFit.FIGURE) }
@@ -97,7 +99,7 @@ internal fun BoxScope.X360StandingAvatar(
     // The picture is wider than the box and the figure's feet are not always in the middle of it.
     val across = centre - boxW / 2 - figH * aspect * (fit.feetX - 0.5f)
     Box(Modifier.align(Alignment.TopStart).offset(x = across, y = top).wrapContentSize(Alignment.TopStart, unbounded = true)) {
-        X360Avatar(Modifier.size(boxW, figH), lift, xuid, mood, aspect, cast) { fit = it }
+        X360Avatar(Modifier.size(boxW, figH), lift, xuid, mood, aspect, cast, onReady) { fit = it }
     }
 }
 

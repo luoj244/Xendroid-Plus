@@ -77,10 +77,10 @@
         <item quantity="other">%1$d games</item>
     </plurals>
     <string name="x360_custom_video_title">Xbox 360 Experience startup</string>
-    <string name="x360_custom_video_default">The built-in animation. Choose a video of your own to play instead (MP4 or WebM, up to 200 MB).</string>
+    <string name="x360_custom_video_default">The built-in animation. Choose a video of your own to play instead (MP4 or WebM, up to 1 GB).</string>
     <string name="x360_custom_video_yours">Your video plays when the dashboard opens; any button or a tap skips it.</string>
     <string name="x360_custom_video_done">Startup video imported</string>
-    <string name="x360_custom_video_too_big">That video is over 200 MB</string>
+    <string name="x360_custom_video_too_big">That video is over 1 GB</string>
     <string name="x360_custom_sounds_title">Xbox 360 Experience sound pack</string>
     <string name="x360_custom_sounds_default">The built-in sounds. Choose a folder of WAV, OGG or MP3 files named after each moment (%1$s); any left out stay built in.</string>
     <string name="x360_custom_sounds_yours">%1$d of %2$d sounds are yours; the rest are built in.</string>

@@ -29,8 +29,8 @@ object X360Custom {
 
     /** Largest sound taken: SoundPool decodes each into memory, so they are meant to be short. */
     const val MAX_SOUND_BYTES = 2L shl 20
-    /** Largest startup video taken. */
-    const val MAX_VIDEO_BYTES = 200L shl 20
+    /** Largest startup video taken: a short one at full quality (4K, a high bitrate) runs to hundreds of MB. */
+    const val MAX_VIDEO_BYTES = 1024L shl 20
 
     private val AUDIO = setOf("wav", "ogg", "mp3", "m4a", "aac", "flac", "opus")
     private val VIDEO = setOf("mp4", "webm", "mkv", "3gp", "mov", "m4v")

@@ -103,6 +103,18 @@ private const val TEXT_RISE = 22f
 /** How long the chosen avatar holds the last frame of its "Check me out!" before the page goes on, in milliseconds. */
 private const val CHEER_EXTRA_MS = 150L
 
+/** How long the page waits for its figures to come up before it shows anyway, in milliseconds. */
+private const val LOADING_GIVE_UP_MS = 8000L
+
+/** How long the page waits before the ring shows: a page that is ready at once never shows it. */
+private const val RING_DELAY_MS = 250L
+
+/** The ring's size, in canvas units. */
+private const val RING_SIZE = 56f
+
+/** The room "SIGNING IN" has above the picture, in canvas units: its line and the gap under it. */
+private const val SIGNING_SLOT = 24f
+
 /** How long each step of the dots after "SIGNING IN" lasts, in milliseconds. */
 private const val SIGNING_DOT_MS = 380L
 
@@ -150,10 +162,28 @@ internal fun X360ProfilePicker(
     var ask by remember { mutableStateOf<AvatarAsk?>(null) }
     // The profile being signed in, from the moment it is chosen: its writing reads "SIGNING IN" with the dots going.
     var signingIn by remember { mutableStateOf<String?>(null) }
+    // The figures that have their pictures up, by profile. The page is shown once all those in view do, so it does not build up
+    // piece by piece; until then the console's ring turns on the bare floor.
+    var ready by remember(players) { mutableStateOf(emptySet<String>()) }
+    var revealed by remember { mutableStateOf(false) }
+    val reveal = remember { Animatable(0f) }
+    var ringOn by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         runCatching { focus.requestFocus() }
         show.animateTo(1f, tween(320, easing = X360Ease))
+    }
+    // A figure that never comes up must not keep the page back.
+    LaunchedEffect(Unit) {
+        delay(LOADING_GIVE_UP_MS)
+        revealed = true
+    }
+    LaunchedEffect(revealed) {
+        if (revealed) reveal.animateTo(1f, tween(320, easing = X360Ease))
+        else {
+            delay(RING_DELAY_MS)
+            ringOn = true
+        }
     }
     // The question over the page is a window of its own: when it closes the page takes the keys back.
     LaunchedEffect(ask == null) { if (ask == null) runCatching { focus.requestFocus() } }
@@ -185,7 +215,7 @@ internal fun X360ProfilePicker(
 
     fun choose(i: Int) {
         val p = list.getOrNull(i) ?: return
-        if (leaving || cheering != null || ask != null) return
+        if (leaving || cheering != null || ask != null || !revealed) return
         // A profile with no avatar of its own is offered one first: import a file, or go on with the plain figure.
         if (X360Custom.avatar(context, p.xuid) == null) {
             sound(X360Sound.OPEN)
@@ -221,7 +251,7 @@ internal fun X360ProfilePicker(
                 if (code == AndroidKeyEvent.KEYCODE_BACK || code == AndroidKeyEvent.KEYCODE_VOLUME_UP ||
                     code == AndroidKeyEvent.KEYCODE_VOLUME_DOWN || code == AndroidKeyEvent.KEYCODE_VOLUME_MUTE ||
                     code == AndroidKeyEvent.KEYCODE_POWER) return@onPreviewKeyEvent false
-                if (leaving || cheering != null || list.isEmpty()) return@onPreviewKeyEvent true
+                if (leaving || cheering != null || list.isEmpty() || !revealed) return@onPreviewKeyEvent true
                 val dir = when (code) {
                     AndroidKeyEvent.KEYCODE_DPAD_LEFT -> -1
                     AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> 1
@@ -285,6 +315,9 @@ internal fun X360ProfilePicker(
                 val first = X360Players.windowStart(start, selected, readable, list.size)
                 SideEffect { if (start != first) start = first }
                 val shown = X360Players.shownCount(list.size, first, m.portrait)
+                // The page is shown once the figures in view have their pictures up.
+                val wanted = (first until first + shown).map { list[it].xuid }
+                LaunchedEffect(wanted, ready) { if (wanted.all { it in ready }) revealed = true }
                 // In canvas units (1280 across, 720 across when it stands up): where the avatars stand, how far apart,
                 // how much room the writing has, and where the heads and the feet fall.
                 val pitch = if (m.portrait) 340f else 355f
@@ -315,6 +348,7 @@ internal fun X360ProfilePicker(
                             headY = headY,
                             feetY = feetY,
                             shade = shade,
+                            onReady = { ready = ready + p.xuid },
                             onTap = { if (cheering == null) { if (i == selected) choose(i) else { sound(X360Sound.MOVE); selected = i } } },
                         )
                     }
@@ -340,6 +374,18 @@ internal fun X360ProfilePicker(
                 ),
                 modifier = Modifier.zIndex(2f).offset(m.canvasX + m.margin, m.canvasY + m.canvasH - m.px(56f)),
             )
+        }
+        // Until the figures are up the page stands behind a floor of its own (they are drawn all the while, under it), with the
+        // console's ring turning on it; the floor fades away as the page shows. After the startup it is whole from the first
+        // frame (the same floor is under it), so the page is not seen fading in under it.
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = (if (holdFloor && !leaving) 1f else show.value) * (1f - reveal.value) }) { X360PickerBackdrop() }
+        val ringAlpha by animateFloatAsState(if (ringOn && !revealed) 1f else 0f, tween(if (revealed) 140 else 220), label = "x360-pick-ring")
+        if (ringAlpha > 0.01f) BoxWithConstraints(
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).graphicsLayer { alpha = ringAlpha * show.value },
+            contentAlignment = Alignment.Center,
+        ) {
+            val m = remember(maxWidth, maxHeight) { X360Metrics.of(maxWidth, maxHeight) }
+            X360LoadingRing(Modifier.size(m.px(RING_SIZE)))
         }
     }
 
@@ -430,6 +476,8 @@ private fun ProfileSlot(
     headY: Float,
     feetY: Float,
     shade: Shadow,
+    /** The figure has its picture up. */
+    onReady: () -> Unit,
     onTap: () -> Unit,
 ) {
     val lift = rememberX360Lift(focused)
@@ -477,23 +525,24 @@ private fun ProfileSlot(
                 }
             }
         }
-        X360StandingAvatar(player.xuid, m.px(AVATAR_LEFT), m.px(headY), m.px(feetY), hover, mood)
+        X360StandingAvatar(player.xuid, m.px(AVATAR_LEFT), m.px(headY), m.px(feetY), hover, mood, onReady = onReady)
 
-        // To the right of the avatar, level with its chest: the picture, "SIGNING IN" once chosen, the name, its line.
+        // To the right of the avatar, level with its chest: "SIGNING IN" once chosen, the picture, the name, its line. The
+        // writing's slot stands above the picture, so the picture and the name keep the places they had.
         Column(
             Modifier
                 .align(Alignment.TopStart)
-                .offset(m.px(AVATAR_LEFT + TEXT_GAP), m.px(feetY - 242f))
+                .offset(m.px(AVATAR_LEFT + TEXT_GAP), m.px(feetY - 242f - SIGNING_SLOT))
                 .width(m.px(textW))
                 .graphicsLayer { translationY = -(lift() / X360_FLOAT).coerceIn(0f, 1.3f) * m.px(TEXT_RISE).toPx() }
                 .clearAndSetSemantics { },
         ) {
-            Gamerpic(player, name, m.px(33f).coerceAtLeast(22.dp), m)
-            Spacer(Modifier.height(m.px(12f)))
             Box(Modifier.defaultMinSize(minHeight = m.px(18f)), contentAlignment = Alignment.CenterStart) {
                 if (signingIn) SigningInWriting(m, signing, shade)
             }
-            Spacer(Modifier.height(m.px(2f)))
+            Spacer(Modifier.height(m.px(6f)))
+            Gamerpic(player, name, m.px(33f).coerceAtLeast(22.dp), m)
+            Spacer(Modifier.height(m.px(32f)))
             Box(Modifier.defaultMinSize(minHeight = m.px(30f)), contentAlignment = Alignment.CenterStart) {
                 Text(
                     name, style = x360Style(m.px(21.6f).coerceAtLeast(12.dp)).copy(shadow = shade),
@@ -525,7 +574,7 @@ private fun ProfileSlot(
 
 /** "SIGNING IN" in green, with one, two, three dots after it and then none again, for as long as it is on the page. */
 @Composable
-internal fun SigningInWriting(m: X360Metrics, label: String, shade: Shadow) {
+private fun SigningInWriting(m: X360Metrics, label: String, shade: Shadow) {
     var dots by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) {

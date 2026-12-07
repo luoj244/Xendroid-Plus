@@ -154,13 +154,17 @@ internal fun X360Avatar(
     aspect: Float = X360_AVATAR_ASPECT,
     /** Set for a figure that comes and goes (the home and social pages); null for one that stays where it is put. */
     cast: AvatarCast? = null,
+    /** The figure is up: its picture is on the screen (the plain figure and one that could not be read are up at once). The sign-in page waits for it. */
+    onReady: () -> Unit = {},
     onFit: (AvatarFit) -> Unit = {},
 ) {
     val context = LocalContext.current
     val revision = X360Custom.revision
+    val ready by rememberUpdatedState(onReady)
     val file = remember(revision, xuid) { X360Custom.avatar(context, xuid) }
     if (file == null) {
         SideEffect { onFit(AvatarFit.FIGURE) }
+        LaunchedEffect(xuid) { ready() }
         X360Figure(modifier, lift)
         return
     }
@@ -177,6 +181,7 @@ internal fun X360Avatar(
     when {
         failed -> {
             SideEffect { onFit(AvatarFit.FIGURE) }
+            LaunchedEffect(Unit) { ready() }
             X360Figure(modifier, lift)
         }
         shown == null -> androidx.compose.foundation.layout.Box(modifier)
@@ -223,7 +228,7 @@ internal fun X360Avatar(
                         it.present = present
                         it.onEvent = { e ->
                             when (e) {
-                                AvatarEvent.SHOWN -> drawn = true
+                                AvatarEvent.SHOWN -> { drawn = true; ready() }
                                 AvatarEvent.ENTERING -> Unit
                                 AvatarEvent.ARRIVED -> grounded = true
                                 AvatarEvent.LEAVING -> grounded = false
@@ -727,7 +732,7 @@ private class AvatarRenderer(
             }
             blank = !visible
         }
-        if (visible && !told && role != AvatarRole.LIFE) {
+        if (visible && !told) {
             told = true
             events?.invoke(AvatarEvent.SHOWN)
         }

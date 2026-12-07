@@ -131,7 +131,7 @@ the dashboard comes back when it closes.
 
 Settings → Interface has two options for making the experience your own; neither ships any files.
 
-- **Xbox 360 Experience startup**: choose a video (MP4 or WebM, up to 200 MB) and it plays instead
+- **Xbox 360 Experience startup**: choose a video (MP4 or WebM, up to 1 GB) and it plays instead
   of the built-in animation each time the dashboard opens, with its own sound, or with your own
   `startup` sound in its place when you have one (the video then plays silent). Any button (the A button too, even over a video) or a
   tap skips it; a video Android cannot play falls back to the built-in animation. **Use built-in**

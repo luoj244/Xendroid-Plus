@@ -77,10 +77,10 @@
         <item quantity="other">%1$d jogos</item>
     </plurals>
     <string name="x360_custom_video_title">Abertura da Experiência Xbox 360</string>
-    <string name="x360_custom_video_default">A animação embutida. Escolha um vídeo seu para tocar no lugar dela (MP4 ou WebM, até 200 MB).</string>
+    <string name="x360_custom_video_default">A animação embutida. Escolha um vídeo seu para tocar no lugar dela (MP4 ou WebM, até 1 GB).</string>
     <string name="x360_custom_video_yours">Seu vídeo toca quando o painel abre; qualquer botão ou um toque pula.</string>
     <string name="x360_custom_video_done">Vídeo de abertura importado</string>
-    <string name="x360_custom_video_too_big">Esse vídeo passa de 200 MB</string>
+    <string name="x360_custom_video_too_big">Esse vídeo passa de 1 GB</string>
     <string name="x360_custom_sounds_title">Pacote de sons da Experiência Xbox 360</string>
     <string name="x360_custom_sounds_default">Os sons embutidos. Escolha uma pasta de arquivos WAV, OGG ou MP3 com o nome de cada momento (%1$s); os que faltarem continuam embutidos.</string>
     <string name="x360_custom_sounds_yours">%1$d de %2$d sons são seus; o resto é embutido.</string>

@@ -282,15 +282,6 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
             delay(100)
         }
     }
-    // "SIGNING IN", in green, over the player's picture as the notice comes up; the notice's own writing takes over from it.
-    var signingLabel by remember { mutableStateOf(false) }
-    LaunchedEffect(signedIn) {
-        if (signedIn) {
-            signingLabel = true
-            delay(1500)
-            signingLabel = false
-        }
-    }
     // The tiles fly in from the right, column after column, whenever the dashboard comes back.
     val entry = remember { Animatable(0f) }
     LaunchedEffect(booting, picking) {
@@ -508,7 +499,6 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                             profileName = profileName,
                             profileLine = profileLine,
                             profilePicture = profilePicture,
-                            signingIn = signingLabel,
                             paused = editing || booting || picking || guideOpen || customizing != null || gameMenu != null || artPicker != null,
                             legendHidden = { guideOpen && !guideClosing },
                             onChannel = goTo,
@@ -667,8 +657,6 @@ private fun X360Channels(
     profileName: String,
     profileLine: String,
     profilePicture: Any?,
-    /** "SIGNING IN" stands over the player's picture while the sign-in notice comes up. */
-    signingIn: Boolean,
     /** The search keyboard or the startup has the keys; the channels take them back after. */
     paused: Boolean,
     /** The Guide is up (and not yet sliding away): it has its own button hints, so the legend along the foot steps aside. */
@@ -893,7 +881,7 @@ private fun X360Channels(
             modifier = Modifier.offset(m.canvasX + m.margin, m.canvasY + m.tabTop).width(m.canvasW - m.margin * 2),
         )
         X360Profile(
-            m, profileName, profileLine, onClick = onProfile, picture = profilePicture, signingIn = signingIn,
+            m, profileName, profileLine, onClick = onProfile, picture = profilePicture,
             modifier = Modifier.align(Alignment.TopEnd).padding(end = m.canvasX + m.margin, top = m.canvasY + m.profileTop),
         )
         // The pad's buttons along the foot, under the grid: A select, B back, X details, and Back

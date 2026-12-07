@@ -1,13 +1,9 @@
 package xendroid.compose.ui.x360
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -60,12 +56,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -79,7 +72,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
-import xendroid.compose.R
 import xendroid.compose.ui.design.drawMetroWash
 import xendroid.compose.ui.design.ButtonGlyph
 import xendroid.compose.ui.design.XdIcons
@@ -505,15 +497,9 @@ internal fun X360Gamerpic(picture: Any?, modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * The player's corner, top right on every channel: their name and a line, then their picture. While [signingIn],
- * "SIGNING IN" in green, with its dots going, stands over the picture (it takes no room, so nothing moves for it).
- */
+/** The player's corner, top right on every channel: their name and a line, then their picture. */
 @Composable
-internal fun X360Profile(
-    m: X360Metrics, name: String, line: String, onClick: () -> Unit, modifier: Modifier = Modifier, picture: Any? = null,
-    signingIn: Boolean = false,
-) {
+internal fun X360Profile(m: X360Metrics, name: String, line: String, onClick: () -> Unit, modifier: Modifier = Modifier, picture: Any? = null) {
     Row(
         modifier
             .pointerInput(onClick) { detectTapGestures { onClick() } }
@@ -524,31 +510,7 @@ internal fun X360Profile(
             Text(name, style = x360Style(m.tagSize), color = X360Colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(line, style = x360Style(m.subSize), color = X360Colors.textSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Box {
-            X360Gamerpic(picture, Modifier.size(m.picSize))
-            SigningInOverPicture(m, signingIn)
-        }
-    }
-}
-
-/**
- * "SIGNING IN" over the picture it stands in: no room of its own (its right edge meets the picture's, and it stands just
- * above it), so nothing moves for it. A function of its own so it is not drawn in the profile's row, whose scope has
- * an animated visibility of its own.
- */
-@Composable
-private fun BoxScope.SigningInOverPicture(m: X360Metrics, visible: Boolean) {
-    AnimatedVisibility(
-        visible = visible,
-        modifier = Modifier.align(Alignment.TopEnd).layout { measurable, _ ->
-            val label = measurable.measure(Constraints())
-            val gap = m.px(4f).roundToPx()
-            layout(0, 0) { label.place(-label.width, -label.height - gap) }
-        },
-        enter = fadeIn(tween(250)) + slideInVertically(tween(300, easing = X360Ease)) { -it / 2 },
-        exit = fadeOut(tween(300)),
-    ) {
-        SigningInWriting(m, stringResource(R.string.x360_pick_signing_in), Shadow(Color.Black.copy(alpha = 0.45f), Offset(0f, 2f), 4f))
+        X360Gamerpic(picture, Modifier.size(m.picSize))
     }
 }
 
