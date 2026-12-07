@@ -525,7 +525,7 @@ private fun ProfileSlot(
 
 /** "SIGNING IN" in green, with one, two, three dots after it and then none again, for as long as it is on the page. */
 @Composable
-private fun SigningInWriting(m: X360Metrics, label: String, shade: Shadow) {
+internal fun SigningInWriting(m: X360Metrics, label: String, shade: Shadow) {
     var dots by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) {

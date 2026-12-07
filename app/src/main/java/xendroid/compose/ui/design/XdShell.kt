@@ -103,8 +103,10 @@ import xendroid.compose.ui.x360.GuidePaper
 import xendroid.compose.ui.x360.GuideRing
 import xendroid.compose.ui.x360.GuideSpine
 import xendroid.compose.ui.x360.X360Colors
+import xendroid.compose.ui.x360.LocalX360Sound
 import xendroid.compose.ui.x360.X360Ease
 import xendroid.compose.ui.x360.X360Gamerpic
+import xendroid.compose.ui.x360.X360Sound
 import xendroid.compose.ui.x360.capitalized
 import xendroid.compose.ui.x360.x360Style
 
@@ -431,7 +433,12 @@ private fun rememberSectionHistory(selected: String, onSelect: (String) -> Unit)
     val history = remember { XdSectionHistory(stack) }
     history.onSelect = onSelect
     LaunchedEffect(selected) { history.observe(selected) }
-    BackHandler(enabled = stack.value.isNotEmpty()) { history.back() }
+    // B stepping back through the sections sounds as B going back does on the dashboard (silent outside the Xbox 360 Experience).
+    val sound = LocalX360Sound.current
+    BackHandler(enabled = stack.value.isNotEmpty()) {
+        sound(X360Sound.BACK)
+        history.back()
+    }
     return history
 }
 
@@ -1106,7 +1113,9 @@ fun CFrame(
     content: @Composable BoxScope.(openGuide: () -> Unit) -> Unit,
 ) {
     var guide by remember { mutableStateOf(false) }
-    val openGuide = { if (allowGuide) guide = true }
+    val sound = LocalX360Sound.current
+    // The menu button (Start, or its hint) opens the Start menu with the select sound.
+    val openGuide: () -> Unit = { if (allowGuide && !guide) { sound(X360Sound.SELECT); guide = true } }
     val withMenu = if (allowGuide) {
         hints.map { if (it.buttons == "≡" && it.onClick == null) XdHint(it.buttons, it.label, openGuide) else it }
     } else {
@@ -1120,7 +1129,7 @@ fun CFrame(
                     null -> false
                     else -> when {
                         onPad?.invoke(b) == true -> true
-                        b == PadButton.START && allowGuide -> { guide = !guide; true }
+                        b == PadButton.START && allowGuide -> { if (guide) { sound(X360Sound.BACK); guide = false } else openGuide(); true }
                         b == PadButton.LB && onShoulder != null -> { onShoulder(-1); true }
                         b == PadButton.RB && onShoulder != null -> { onShoulder(1); true }
                         // Round 2: LT/RT go a page up or down, several rows at once (the list follows).
@@ -1329,20 +1338,31 @@ fun CGuide(onDismiss: () -> Unit) {
         toggle?.let { go -> add(GuideEntry(XdIcons.tiles, if (nav.x360) R.string.x360_switch_turn_off else R.string.x360_switch_turn_on) { go() }) }
         add(GuideEntry(XdIcons.hand, R.string.xd_guide_use_touch) { nav.toggleInputMode() })
     }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    val sound = LocalX360Sound.current
+    // Backing out of the menu (B or Back, Start, a tap outside it) plays the back sound; a line chosen closes it with the select sound of its own.
+    val back: () -> Unit = { sound(X360Sound.BACK); onDismiss() }
+    // The line that takes the focus as the menu opens is not a move: the select sound that opened it is heard alone.
+    val move = LocalFocusMove.current
+    val openedAt = remember { android.os.SystemClock.uptimeMillis() }
+    val moveAfterOpen = remember<(() -> Unit)?>(move) {
+        move?.let { m -> { if (android.os.SystemClock.uptimeMillis() - openedAt > 450L) m() } }
+    }
+    Dialog(onDismissRequest = back, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         XdDialogEdgeToEdge()
-        if (XdSkin.x360) X360StartMenu(nav.gamertag, nav.gamerpic, areas, modes, onDismiss) else PlainStartMenu(nav.gamertag, areas, modes, onDismiss)
+        CompositionLocalProvider(LocalFocusMove provides moveAfterOpen) {
+            if (XdSkin.x360) X360StartMenu(nav.gamertag, nav.gamerpic, areas, modes, onDismiss, back) else PlainStartMenu(nav.gamertag, areas, modes, onDismiss, back)
+        }
     }
 }
 
 @Composable
-private fun PlainStartMenu(gamertag: String?, areas: List<GuideEntry>, modes: List<GuideEntry>, onDismiss: () -> Unit) {
+private fun PlainStartMenu(gamertag: String?, areas: List<GuideEntry>, modes: List<GuideEntry>, onDismiss: () -> Unit, onBack: () -> Unit) {
     val c = Xd.colors
     val first = remember { FocusRequester() }
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.58f))
-            .tapOnly(onDismiss)
-            .onPreviewKeyEvent { e -> if (padButtonOf(e) == PadButton.START) { onDismiss(); true } else false },
+            .tapOnly(onBack)
+            .onPreviewKeyEvent { e -> if (padButtonOf(e) == PadButton.START) { onBack(); true } else false },
     ) {
         Column(
             Modifier.fillMaxHeight().widthIn(max = 320.dp).fillMaxWidth(0.86f)
@@ -1378,7 +1398,7 @@ private fun PlainStartMenu(gamertag: String?, areas: List<GuideEntry>, modes: Li
  * picture and name above it, a light column of lines with the chosen one in green, the buttons under it.
  */
 @Composable
-private fun X360StartMenu(gamertag: String?, picture: Any?, areas: List<GuideEntry>, modes: List<GuideEntry>, onDismiss: () -> Unit) {
+private fun X360StartMenu(gamertag: String?, picture: Any?, areas: List<GuideEntry>, modes: List<GuideEntry>, onDismiss: () -> Unit, onBack: () -> Unit) {
     val first = remember { FocusRequester() }
     val slide = remember { Animatable(0f) }
     val name = gamertag?.ifBlank { null } ?: stringResource(R.string.x360_player)
@@ -1392,8 +1412,8 @@ private fun X360StartMenu(gamertag: String?, picture: Any?, areas: List<GuideEnt
         Modifier.fillMaxSize()
             .graphicsLayer { alpha = slide.value }
             .background(Color.Black.copy(alpha = 0.74f))
-            .tapOnly(onDismiss)
-            .onPreviewKeyEvent { e -> if (padButtonOf(e) == PadButton.START) { onDismiss(); true } else false },
+            .tapOnly(onBack)
+            .onPreviewKeyEvent { e -> if (padButtonOf(e) == PadButton.START) { onBack(); true } else false },
     ) {
         val panelW = minOf(340.dp, maxWidth * 0.86f)
         Column(

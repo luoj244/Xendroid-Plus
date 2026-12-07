@@ -102,18 +102,18 @@ internal class X360SoundPlayer(private val context: Context) {
 
     companion object {
         /** Bump when [X360Synth] or a recording changes a sound, so the cached WAVs are made again. */
-        private const val VERSION = "v11"
+        private const val VERSION = "v12"
 
         /**
          * The sounds that are recordings (res/raw): moving (also onto the channel names), moving in settings, select
-         * (also opening, closing and pinning), back (also unpinning), launch, changing channel left and right, signing in,
+         * (also opening and pinning), back (also closing and unpinning), launch, changing channel left and right, signing in,
          * and news (the achievement). The others are rendered by [X360Synth].
          */
         private fun recordingOf(sound: X360Sound): Int? = when (sound) {
             X360Sound.MOVE, X360Sound.HEADER -> R.raw.x360_move
             X360Sound.MOVE_SETTINGS -> R.raw.x360_move_settings
-            X360Sound.SELECT, X360Sound.OPEN, X360Sound.CLOSE, X360Sound.PIN -> R.raw.x360_select
-            X360Sound.BACK, X360Sound.UNPIN -> R.raw.x360_back
+            X360Sound.SELECT, X360Sound.OPEN, X360Sound.PIN -> R.raw.x360_select
+            X360Sound.BACK, X360Sound.CLOSE, X360Sound.UNPIN -> R.raw.x360_back
             X360Sound.LAUNCH -> R.raw.x360_launch
             X360Sound.NOTIFY -> R.raw.x360_notify
             X360Sound.LOGIN -> R.raw.x360_login
@@ -126,8 +126,8 @@ internal class X360SoundPlayer(private val context: Context) {
         private fun recordingPeak(sound: X360Sound): Float = when (sound) {
             X360Sound.MOVE, X360Sound.HEADER -> 0.90f
             X360Sound.MOVE_SETTINGS -> 0.50f
-            X360Sound.SELECT, X360Sound.OPEN, X360Sound.CLOSE, X360Sound.PIN -> 0.40f
-            X360Sound.BACK, X360Sound.UNPIN -> 0.32f
+            X360Sound.SELECT, X360Sound.OPEN, X360Sound.PIN -> 0.40f
+            X360Sound.BACK, X360Sound.CLOSE, X360Sound.UNPIN -> 0.32f
             X360Sound.LAUNCH -> 0.50f
             X360Sound.NOTIFY -> 0.50f
             X360Sound.LOGIN -> 0.45f
@@ -240,7 +240,10 @@ internal fun rememberX360SoundPlayer(enabled: Boolean): (X360Sound) -> Boolean {
     val context = LocalContext.current
     // Made again when the player's own sounds change.
     val player = remember(X360Custom.revision) { X360SoundPlayer(context.applicationContext) }
-    DisposableEffect(player) { onDispose { player.release() } }
+    // Let go a moment late: a line that leaves the dashboard (a screen opening, the Experience switching off) is heard to its end.
+    DisposableEffect(player) {
+        onDispose { android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ player.release() }, 1500L) }
+    }
     LaunchedEffect(player) { player.load() }
     val on = rememberUpdatedState(enabled)
     return remember(player) { { sound: X360Sound -> on.value && player.play(sound) } }

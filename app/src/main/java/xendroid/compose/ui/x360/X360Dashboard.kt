@@ -265,10 +265,30 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     LaunchedEffect(player?.xuid) { player?.xuid?.let { X360Custom.adoptSharedAvatar(context, it) } }
     // Then the sign-in notice, once per app start: the player's name rising from the bottom edge.
     var signedIn by remember { mutableStateOf(false) }
+    // The first sign-in of an app start also opens the dashboard with the launch sound.
+    var launchSound by remember { mutableStateOf(false) }
     LaunchedEffect(booting, picking, gamertag) {
         if (!booting && !picking && gamertag != null && X360ExperienceStore.signInPending) {
             X360ExperienceStore.signInPending = false
             signedIn = true
+            launchSound = true
+        }
+    }
+    LaunchedEffect(launchSound) {
+        if (!launchSound) return@LaunchedEffect
+        // The sound loads while the startup plays; a start too quick for it tries again for a moment.
+        repeat(15) {
+            if (sound(X360Sound.LAUNCH)) return@LaunchedEffect
+            delay(100)
+        }
+    }
+    // "SIGNING IN", in green, over the player's picture as the notice comes up; the notice's own writing takes over from it.
+    var signingLabel by remember { mutableStateOf(false) }
+    LaunchedEffect(signedIn) {
+        if (signedIn) {
+            signingLabel = true
+            delay(1500)
+            signingLabel = false
         }
     }
     // The tiles fly in from the right, column after column, whenever the dashboard comes back.
@@ -488,6 +508,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                             profileName = profileName,
                             profileLine = profileLine,
                             profilePicture = profilePicture,
+                            signingIn = signingLabel,
                             paused = editing || booting || picking || guideOpen || customizing != null || gameMenu != null || artPicker != null,
                             legendHidden = { guideOpen && !guideClosing },
                             onChannel = goTo,
@@ -646,6 +667,8 @@ private fun X360Channels(
     profileName: String,
     profileLine: String,
     profilePicture: Any?,
+    /** "SIGNING IN" stands over the player's picture while the sign-in notice comes up. */
+    signingIn: Boolean,
     /** The search keyboard or the startup has the keys; the channels take them back after. */
     paused: Boolean,
     /** The Guide is up (and not yet sliding away): it has its own button hints, so the legend along the foot steps aside. */
@@ -870,7 +893,7 @@ private fun X360Channels(
             modifier = Modifier.offset(m.canvasX + m.margin, m.canvasY + m.tabTop).width(m.canvasW - m.margin * 2),
         )
         X360Profile(
-            m, profileName, profileLine, onClick = onProfile, picture = profilePicture,
+            m, profileName, profileLine, onClick = onProfile, picture = profilePicture, signingIn = signingIn,
             modifier = Modifier.align(Alignment.TopEnd).padding(end = m.canvasX + m.margin, top = m.canvasY + m.profileTop),
         )
         // The pad's buttons along the foot, under the grid: A select, B back, X details, and Back
@@ -951,13 +974,24 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 @Composable
 private fun DashboardBack(enabled: Boolean, guideFree: Boolean, bHasWay: Boolean, onGuide: () -> Unit, onHome: () -> Unit) {
     val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher ?: return
+    // This Back is added to the dispatcher with no lifecycle owner, so it stays until the dashboard leaves the composition: that
+    // is after the screen opening over it has slid in. Until then a B for that screen went home on the dashboard behind it, and
+    // only the next B reached the screen. The dashboard takes Back only while it is the one on top.
+    val owner = LocalLifecycleOwner.current
+    var onTop by remember { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, _ -> onTop = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    val active = enabled && onTop
     val guideFreeNow by rememberUpdatedState(guideFree)
     val bHasWayNow by rememberUpdatedState(bHasWay)
     val onGuideNow by rememberUpdatedState(onGuide)
     val onHomeNow by rememberUpdatedState(onHome)
-    val enabledNow by rememberUpdatedState(enabled)
+    val enabledNow by rememberUpdatedState(active)
     val callback = remember {
-        object : OnBackPressedCallback(enabled) {
+        object : OnBackPressedCallback(active) {
             override fun handleOnBackPressed() {
                 val fromB = PadBack.fromButton
                 when {
@@ -973,7 +1007,7 @@ private fun DashboardBack(enabled: Boolean, guideFree: Boolean, bHasWay: Boolean
             }
         }
     }
-    SideEffect { callback.isEnabled = enabled }
+    SideEffect { callback.isEnabled = active }
     DisposableEffect(dispatcher) {
         dispatcher.addCallback(callback)
         onDispose { callback.remove() }

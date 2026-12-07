@@ -518,8 +518,14 @@ fun AppNavHost(container: AppContainer) {
     // Xbox Guide from the screens the dashboard's tiles open: Settings and the rest. After the NavHost, so it comes before
     // the host's own pop; a screen's own handler (a dialog, the section history in Settings) is registered later and goes first.
     val away = screen != null && screen != Routes.LIBRARY
+    // B going back plays the dashboard's back sound, from the player of these screens (the Guide's sounds come from it too).
+    val backSound = xendroid.compose.ui.x360.LocalX360Sound.current
     androidx.activity.compose.BackHandler(enabled = x360On.value && away) {
-        if (!xendroid.compose.PadBack.fromButton) navigator.openXboxGuide() else nav.popBackStack()
+        if (!xendroid.compose.PadBack.fromButton) navigator.openXboxGuide()
+        else {
+            backSound(xendroid.compose.ui.x360.X360Sound.BACK)
+            nav.popBackStack()
+        }
     }
     // The Guide itself, in place over that screen: the dashboard's own Guide. Its lines that lead to a screen go there (one entry
     // above the library, as the Start menu's do); the ones only the dashboard can do take the player back to it.
