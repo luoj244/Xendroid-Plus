@@ -2,6 +2,7 @@
 
 package xendroid.compose.ui.ingame
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -34,6 +35,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -55,10 +57,12 @@ import java.util.Date
 import xendroid.compose.R
 import xendroid.compose.savestate.SaveStateBanner
 import xendroid.compose.savestate.SaveStateBusyKind
+import xendroid.compose.savestate.SaveStateConfirmKind
 import xendroid.compose.savestate.SaveStateOpStatus
 import xendroid.compose.savestate.SaveStateRepository
 import xendroid.compose.savestate.SaveStateSlot
 import xendroid.compose.savestate.SaveStateStatusMapper
+import xendroid.compose.savestate.SaveStatesSection
 import xendroid.compose.savestate.SaveStatesUiState
 import xendroid.compose.ui.design.LocalSwapConfirm
 import xendroid.compose.ui.design.XdIcons
@@ -66,6 +70,7 @@ import xendroid.compose.ui.x360.GuideCorner
 import xendroid.compose.ui.x360.GuideHint
 import xendroid.compose.ui.x360.GuidePaper
 import xendroid.compose.ui.x360.GuideSpine
+import xendroid.compose.ui.x360.GuideStrips
 import xendroid.compose.ui.x360.LocalX360Sound
 import xendroid.compose.ui.x360.X360Sound
 import xendroid.compose.ui.x360.GuideVerticalText
@@ -84,7 +89,9 @@ internal val SlotAmber = Color(0xFFC98A00)
  * with the slots as its lines on the light column, the chosen one in green, and the buttons along the foot. Like
  * [InGameGuide] it is another way to draw the same screen, not another screen: it shows [SaveStatesUiState] and calls
  * the handlers [SaveStatesOverlay] does, and the host drives it with the same keys. The slots are one column, so
- * up and down move down the list.
+ * up and down move down the list. The two sections are two blades, as the Guide's categories are: Save states, where a
+ * state is made or deleted, and Load states, where one is loaded; the one that is not open stands at its side as a grey
+ * strip, a tap on it (or LB / RB, or ← →) turns to it.
  */
 @Composable
 internal fun SaveStatesGuide(
@@ -92,12 +99,12 @@ internal fun SaveStatesGuide(
     controller: Boolean,
     player: Any?,
     onSelectSlot: (Int) -> Unit,
+    onSection: (SaveStatesSection) -> Unit,
     onSave: () -> Unit,
     onLoad: () -> Unit,
-    onUndo: () -> Unit,
     onAskDelete: () -> Unit,
-    onCancelDelete: () -> Unit,
-    onConfirmDelete: () -> Unit,
+    onCancelConfirm: () -> Unit,
+    onConfirm: () -> Unit,
     onClose: () -> Unit,
     onColumnsChanged: (Int) -> Unit,
 ) {
@@ -122,24 +129,32 @@ internal fun SaveStatesGuide(
                 selectedRow.bringIntoView()
             }
         }
-        val deleting = state.confirmDeleteSlot != null && !state.isBusy
-        // The Guide's sounds as the cursor moves from one slot to the next and as the delete question comes and goes (not as the
-        // blade arrives or the slots load in).
+        val question = state.confirm.takeIf { !state.isBusy }
+        val confirming = question != null
+        val loading = state.section == SaveStatesSection.LOAD
+        // The Guide's sounds as the cursor moves from one slot to the next and as a question (replace, delete) comes and goes
+        // (not as the blade arrives or the slots load in; the turn to the other blade sounds in the host).
         val sound = LocalX360Sound.current
         val seen = remember { intArrayOf(-1, 0) }
-        LaunchedEffect(state.selectedSlot, deleting) {
+        LaunchedEffect(state.selectedSlot, confirming) {
             val wasSlot = seen[0]
-            val wasDeleting = seen[1] == 1
+            val wasConfirming = seen[1] == 1
             seen[0] = state.selectedSlot
-            seen[1] = if (deleting) 1 else 0
+            seen[1] = if (confirming) 1 else 0
             when {
                 wasSlot < 0 -> {}
-                deleting != wasDeleting -> sound(if (deleting) X360Sound.SELECT else X360Sound.BACK)
+                confirming != wasConfirming -> sound(if (confirming) X360Sound.SELECT else X360Sound.BACK)
                 wasSlot != state.selectedSlot -> sound(X360Sound.MOVE_SETTINGS)
             }
         }
-        val heading = if (deleting) stringResource(R.string.savestate_delete_title, slotLabel(state.confirmDeleteSlot ?: 0))
-        else stringResource(R.string.savestate_title)
+        val heading = if (question != null) stringResource(question.kind.titleRes(), slotLabel(question.slotIndex))
+        else stringResource(state.section.titleRes())
+        // The blade that is not open is a grey strip at its side (Load states after Save states, Save states before Load
+        // states), none while a question is up: that is not a blade to turn to.
+        val before = if (confirming) emptyList() else SaveStatesSection.entries.filter { it.ordinal < state.section.ordinal }
+        val after = if (confirming) emptyList() else SaveStatesSection.entries.filter { it.ordinal > state.section.ordinal }
+        val beforeLabels = before.map { stringResource(it.titleRes()) }
+        val afterLabels = after.map { stringResource(it.titleRes()) }
 
         Column(
             Modifier
@@ -148,48 +163,58 @@ internal fun SaveStatesGuide(
                 .pointerInput(Unit) { detectTapGestures { } },
         ) {
             SaveGuideHead(m, state, player)
-            if (!deleting) SaveGuideBanner(m, state)
+            if (!confirming) SaveGuideBanner(m, state)
             Box(Modifier.fillMaxWidth().height(m.px(bodyH))) {
-                Row(
-                    Modifier.fillMaxSize().background(GuidePaper)
-                        .drawWithContent {
-                            drawContent()
-                            val max = scroll.maxValue
-                            if (max in 1 until Int.MAX_VALUE) {
-                                val h = size.height
-                                val bar = (h * h / (h + max)).coerceAtLeast(24.dp.toPx())
-                                val y = (h - bar) * (scroll.value.toFloat() / max)
-                                drawRect(Color.Black.copy(alpha = 0.22f), Offset(size.width - 4.dp.toPx(), y), Size(2.dp.toPx(), bar))
-                            }
-                        },
-                ) {
-                    Box(Modifier.width(m.px(54f)).fillMaxHeight().background(GuideSpine), contentAlignment = Alignment.TopCenter) {
-                        GuideVerticalText(
-                            heading.capitalized(), x360Style(m.px(24f).coerceAtLeast(13.dp), FontWeight.SemiBold),
-                            X360Colors.ink, readsUp = false, modifier = Modifier.padding(top = m.px(14f)),
-                        )
-                    }
-                    Box(Modifier.weight(1f).fillMaxHeight().padding(vertical = m.px(10f))) {
-                        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-                            if (deleting) {
-                                GuideNote(m, stringResource(R.string.savestate_delete_body))
-                                GuideLine(m, XdIcons.x, stringResource(R.string.menu_cancel), state.confirmDeleteButton == 0, Modifier) { onCancelDelete() }
-                                GuideLine(m, XdIcons.trash, stringResource(R.string.savestate_action_delete), state.confirmDeleteButton == 1, Modifier, danger = true) { onConfirmDelete() }
-                            } else {
-                                state.slots.forEachIndexed { index, slot ->
-                                    val selected = index == state.selectedSlot
-                                    SlotLine(
-                                        m, slot, selected, enabled = !state.isBusy,
-                                        modifier = if (selected) Modifier.bringIntoViewRequester(selectedRow) else Modifier,
-                                    ) { onSelectSlot(index) }
+                Row(Modifier.fillMaxSize()) {
+                    GuideStrips(m, beforeLabels) { onSection(before[it]) }
+                    Row(
+                        Modifier.weight(1f).fillMaxHeight().background(GuidePaper)
+                            .drawWithContent {
+                                drawContent()
+                                val max = scroll.maxValue
+                                if (max in 1 until Int.MAX_VALUE) {
+                                    val h = size.height
+                                    val bar = (h * h / (h + max)).coerceAtLeast(24.dp.toPx())
+                                    val y = (h - bar) * (scroll.value.toFloat() / max)
+                                    drawRect(Color.Black.copy(alpha = 0.22f), Offset(size.width - 4.dp.toPx(), y), Size(2.dp.toPx(), bar))
+                                }
+                            },
+                    ) {
+                        Box(Modifier.width(m.px(54f)).fillMaxHeight().background(GuideSpine), contentAlignment = Alignment.TopCenter) {
+                            GuideVerticalText(
+                                heading.capitalized(), x360Style(m.px(24f).coerceAtLeast(13.dp), FontWeight.SemiBold),
+                                X360Colors.ink, readsUp = false, modifier = Modifier.padding(top = m.px(14f)),
+                            )
+                        }
+                        Box(Modifier.weight(1f).fillMaxHeight().padding(vertical = m.px(10f))) {
+                            Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+                                if (question != null) {
+                                    val delete = question.kind == SaveStateConfirmKind.DELETE
+                                    GuideNote(m, stringResource(question.kind.bodyRes()))
+                                    GuideLine(m, XdIcons.x, stringResource(R.string.menu_cancel), state.confirmButton == 0, Modifier) { onCancelConfirm() }
+                                    GuideLine(
+                                        m, if (delete) XdIcons.trash else XdIcons.save, stringResource(question.kind.actionRes()),
+                                        state.confirmButton == 1, Modifier, danger = delete,
+                                    ) { onConfirm() }
+                                } else {
+                                    state.slots.forEachIndexed { index, slot ->
+                                        val selected = index == state.selectedSlot
+                                        SlotLine(
+                                            m, slot, selected, enabled = !state.isBusy,
+                                            // Where a state is loaded, a slot with nothing to load is dimmed.
+                                            dim = loading && !slot.loadable,
+                                            modifier = if (selected) Modifier.bringIntoViewRequester(selectedRow) else Modifier,
+                                        ) { onSelectSlot(index) }
+                                    }
                                 }
                             }
                         }
                     }
+                    GuideStrips(m, afterLabels) { onSection(after[it]) }
                 }
                 state.busy?.let { busy -> SaveGuideBusy(m, busy.kind) }
             }
-            SaveGuideFoot(m, state, controller, deleting, onSave, onLoad, onUndo, onAskDelete, onClose)
+            SaveGuideFoot(m, state, controller, confirming, onSave, onLoad, onSection, onAskDelete, onClose)
         }
     }
 }
@@ -198,6 +223,26 @@ internal fun SaveStatesGuide(
 internal fun slotLabel(index: Int): String =
     if (index == SaveStateRepository.QUICK_SLOT_INDEX) stringResource(R.string.savestate_slot_quick)
     else stringResource(R.string.savestate_slot_numbered, index)
+
+/** The section's name: the blade's, the tab's and the page's heading. */
+@StringRes
+internal fun SaveStatesSection.titleRes(): Int =
+    if (this == SaveStatesSection.SAVE) R.string.savestate_title else R.string.savestate_load_title
+
+/** The question's heading (it takes the slot's name). */
+@StringRes
+internal fun SaveStateConfirmKind.titleRes(): Int =
+    if (this == SaveStateConfirmKind.REPLACE) R.string.savestate_replace_title else R.string.savestate_delete_title
+
+/** What the question says will happen. */
+@StringRes
+internal fun SaveStateConfirmKind.bodyRes(): Int =
+    if (this == SaveStateConfirmKind.REPLACE) R.string.savestate_replace_body else R.string.savestate_delete_body
+
+/** The button that says yes to it. */
+@StringRes
+internal fun SaveStateConfirmKind.actionRes(): Int =
+    if (this == SaveStateConfirmKind.REPLACE) R.string.savestate_action_replace else R.string.savestate_action_delete
 
 /** The top of the blade: the game at the left, the picture frame in the middle, the ring, battery and time at the right. */
 @Composable
@@ -256,6 +301,7 @@ private fun SlotLine(
     slot: SaveStateSlot,
     selected: Boolean,
     enabled: Boolean,
+    dim: Boolean,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
@@ -263,7 +309,7 @@ private fun SlotLine(
     val soft = if (selected) Color.White.copy(alpha = 0.9f) else X360Colors.inkSoft
     val tap by rememberUpdatedState(onClick)
     Row(
-        modifier.fillMaxWidth().height(m.px(68f))
+        modifier.fillMaxWidth().height(m.px(68f)).alpha(if (dim) 0.5f else 1f)
             .background(if (selected) X360Colors.green else Color.Transparent)
             .then(if (selected) Modifier else Modifier.drawWithContent {
                 drawContent()
@@ -360,62 +406,70 @@ private fun SaveGuideBusy(m: X360Metrics, kind: SaveStateBusyKind) {
     }
 }
 
-/** The buttons along the foot: as hints on a controller, as round buttons on a touch screen. */
+/**
+ * The buttons along the foot: as hints on a controller, as round buttons on a touch screen. Where a state is saved: save and
+ * delete; where one is loaded: load; and LB / RB for the other blade.
+ */
 @Composable
 private fun SaveGuideFoot(
     m: X360Metrics,
     state: SaveStatesUiState,
     controller: Boolean,
-    deleting: Boolean,
+    confirming: Boolean,
     onSave: () -> Unit,
     onLoad: () -> Unit,
-    onUndo: () -> Unit,
+    onSection: (SaveStatesSection) -> Unit,
     onAskDelete: () -> Unit,
     onClose: () -> Unit,
 ) {
     val swap = LocalSwapConfirm.current
     val confirm = if (swap) "B" else "A"
     val back = if (swap) "A" else "B"
+    val loading = state.section == SaveStatesSection.LOAD
+    val other = if (loading) SaveStatesSection.SAVE else SaveStatesSection.LOAD
     Row(
         Modifier.fillMaxWidth().padding(top = m.px(12f)).padding(horizontal = m.px(18f), vertical = m.px(9f)),
         horizontalArrangement = Arrangement.spacedBy(m.px(22f)), verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (deleting) {
+        if (confirming) {
             GuideHint(m, confirm, stringResource(R.string.x360_select))
             GuideHint(m, back, stringResource(R.string.x360_back))
         } else if (controller) {
-            when {
-                state.canLoadSelected -> TapHint(m, confirm, stringResource(R.string.savestate_hint_load), onLoad)
-                state.canSaveSelected -> TapHint(m, confirm, stringResource(R.string.savestate_hint_save), onSave)
+            if (loading) {
+                if (state.canLoadSelected) TapHint(m, confirm, stringResource(R.string.savestate_hint_load), onLoad)
+            } else {
+                if (state.canSaveSelected) TapHint(m, confirm, stringResource(R.string.savestate_hint_save), onSave)
+                if (state.canDeleteSelected) TapHint(m, "X", stringResource(R.string.savestate_hint_delete), onAskDelete)
             }
-            // On an empty slot the confirm button already saves, so X would only say it twice.
-            if (state.canSaveSelected && state.canLoadSelected) TapHint(m, "X", stringResource(R.string.savestate_hint_save), onSave)
-            if (state.canUndoNow) TapHint(m, "Y", stringResource(R.string.savestate_hint_undo), onUndo)
-            if (state.canDeleteSelected) TapHint(m, "RB", stringResource(R.string.savestate_hint_delete), onAskDelete)
+            TapHint(m, "LB/RB", stringResource(R.string.x360_guide_tabs)) { onSection(other) }
             TapHint(m, back, stringResource(R.string.xd_hint_back), onClose)
         } else {
-            if (state.canSaveSelected) GuideAction(m, XdIcons.save, X360Colors.green, stringResource(R.string.savestate_action_save), onSave)
-            if (state.canLoadSelected) GuideAction(m, XdIcons.play, X360Colors.green, stringResource(R.string.savestate_action_load), onLoad)
-            if (state.canUndoNow) GuideAction(m, XdIcons.reset, Color(0xFF8A8F8D), stringResource(R.string.savestate_action_undo), onUndo)
-            if (state.canDeleteSelected) GuideAction(m, XdIcons.trash, GuideDanger, stringResource(R.string.savestate_action_delete), onAskDelete)
+            if (loading) {
+                if (state.canLoadSelected) GuideAction(m, XdIcons.play, X360Colors.green, stringResource(R.string.savestate_action_load), onLoad)
+            } else {
+                if (state.canSaveSelected) GuideAction(m, XdIcons.save, X360Colors.green, stringResource(R.string.savestate_action_save), onSave)
+                if (state.canDeleteSelected) GuideAction(m, XdIcons.trash, GuideDanger, stringResource(R.string.savestate_action_delete), onAskDelete)
+            }
             GuideAction(m, XdIcons.x, Color(0xFF8A8F8D), stringResource(R.string.xd_close), onClose)
         }
     }
 }
 
-/** A button hint the finger can press as well. */
+/** A button hint the finger can press as well; the shoulder buttons ("LB", "RB" or "LB/RB") are grey bars, not coloured discs. */
 @Composable
 private fun TapHint(m: X360Metrics, glyph: String, label: String, onClick: () -> Unit) {
     val tap by rememberUpdatedState(onClick)
+    val bumpers = glyph.split('/').takeIf { parts -> parts.all { it == "LB" || it == "RB" } }
     Box(Modifier.pointerInput(Unit) { detectTapGestures { tap() } }) {
-        if (glyph == "RB" || glyph == "LB") Row(
+        if (bumpers != null) Row(
             horizontalArrangement = Arrangement.spacedBy(m.px(8f)), verticalAlignment = Alignment.CenterVertically,
         ) {
-            // A bumper is a grey bar, as in the Guide's foot, not a coloured button.
-            Box(
-                Modifier.height(m.px(24f)).background(Color(0xFF8A8F8D), RoundedCornerShape(m.px(7f))).padding(horizontal = m.px(8f)),
-                contentAlignment = Alignment.Center,
-            ) { Text(glyph, style = x360Style(m.px(14f).coerceAtLeast(10.dp), FontWeight.SemiBold), color = Color.White, maxLines = 1) }
+            Row(horizontalArrangement = Arrangement.spacedBy(m.px(6f)), verticalAlignment = Alignment.CenterVertically) {
+                for (bumper in bumpers) Box(
+                    Modifier.height(m.px(24f)).background(Color(0xFF8A8F8D), RoundedCornerShape(m.px(7f))).padding(horizontal = m.px(8f)),
+                    contentAlignment = Alignment.Center,
+                ) { Text(bumper, style = x360Style(m.px(14f).coerceAtLeast(10.dp), FontWeight.SemiBold), color = Color.White, maxLines = 1) }
+            }
             Text(label.capitalized(), style = x360Style(m.px(18f).coerceAtLeast(11.dp)), color = Color.White, maxLines = 1)
         } else GuideHint(m, glyph, label)
     }

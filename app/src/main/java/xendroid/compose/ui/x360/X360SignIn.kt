@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -42,6 +43,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.roundToInt
@@ -71,6 +73,12 @@ internal object X360SignInTimeline {
     const val LEAVE_START = 4700f
     const val LEAVE_MS = 480f
     const val TOTAL_MS = LEAVE_START + LEAVE_MS
+    /** The ball in the ring changes from the app's mark to a console while the name reads... */
+    const val SWAP_START = 1500f
+    /** ...and changes back to the mark well before the pill closes. */
+    const val SWAP_BACK_START = 3100f
+    /** One change, mark out and the other in. */
+    const val SWAP_MS = 520f
 
     fun phase(t: Float, start: Float, length: Float): Float = ((t - start) / length).coerceIn(0f, 1f)
 
@@ -95,12 +103,17 @@ internal object X360SignInTimeline {
 
     /** A short brightening as the ring closes. */
     fun flash(t: Float): Float = sin(PI * phase(t, RING_START + RING_MS - 60f, 480f)).toFloat()
+
+    /** What the ball shows, 0 for the app's mark and 1 for the console: the first half of a change takes one out, the second brings the other in. */
+    fun swap(t: Float): Float =
+        X360Ease.transform(phase(t, SWAP_START, SWAP_MS)) - X360Ease.transform(phase(t, SWAP_BACK_START, SWAP_MS))
 }
 
 /**
  * The console's sign-in notice, drawn here in the console's greys: a ring holding the app's own mark slides up from
  * the bottom edge with a green sweep going round it, then a charcoal pill opens out from it and the player's name
- * reads "signed in". After a few seconds the name goes, the pill closes round the ring again and it slides down.
+ * reads "signed in". The ball in the ring changes: the app's mark, then a console, then the mark again. After a
+ * few seconds the name goes, the pill closes round the ring again and it slides down.
  * The console placed its notice at the bottom centre; none of its art is used. [onDone] when it has gone. Takes no input.
  */
 @Composable
@@ -210,7 +223,7 @@ private fun BoxScope.SignInPill(m: X360Metrics, name: String, onDone: () -> Unit
 }
 
 // The console notice's greys, as it was drawn: a flat charcoal pill with a slightly darker edge, a black ring in
-// four grey quarters, a silver ball.
+// four grey quarters, a silver ball (a dark one with the icon on its back).
 private val PILL = Color(0xFF535152)
 private val PILL_EDGE = Color(0xFF3F3D3E)
 private val RING_DARK = Color(0xFF161416)
@@ -219,7 +232,8 @@ private val RING_GREEN = Color(0xFF8CD24A)
 
 /**
  * A black ring in four grey quarters with a silver ball inside. A green sweep goes once round the ring, clockwise from
- * the top, and settles on the top left quarter, the player's own; the app's mark comes up on the ball.
+ * the top, and settles on the top left quarter, the player's own; the app's mark comes up on the ball, which later
+ * changes to a console and back ([SignInBall]).
  */
 @Composable
 private fun SignInBadge(m: X360Metrics, time: () -> Float) {
@@ -249,24 +263,74 @@ private fun SignInBadge(m: X360Metrics, time: () -> Float) {
                     drawArc(RING_GREEN.copy(alpha = keep), start, lit, false, topLeft = at, size = arc, style = Stroke(line))
                 }
             }
-            val ball = s * 0.335f
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        SignInBall(d * 0.67f, d * 0.5f, time)
+    }
+}
+
+/**
+ * The silver ball in the ring's middle. The app's mark comes up on it with the ring. While the name reads the ball goes
+ * flat black as the mark shrinks away and a flat white upright game console takes its place; later the console goes, the ball
+ * turns silver and the mark comes back: a change, not a turn.
+ */
+@Composable
+private fun SignInBall(size: Dp, logo: Dp, time: () -> Float) {
+    Box(
+        Modifier.size(size).drawBehind {
+            val r = this.size.minDimension / 2f
             drawCircle(
                 Brush.radialGradient(
                     listOf(Color(0xFFF4F4F4), Color(0xFFB6B6B6), Color(0xFF6C6C6C)),
-                    center = Offset(c.x - ball * 0.35f, c.y - ball * 0.4f),
-                    radius = ball * 1.55f,
+                    center = Offset(center.x - r * 0.35f, center.y - r * 0.4f),
+                    radius = r * 1.55f,
                 ),
-                radius = ball,
-                center = c,
+                radius = r,
+                center = center,
             )
         },
         contentAlignment = Alignment.Center,
     ) {
-        XdLogo(size = d * 0.5f, modifier = Modifier.graphicsLayer {
-            val p = X360SignInTimeline.ring(time())
-            alpha = p
-            scaleX = 0.8f + 0.2f * p
-            scaleY = 0.8f + 0.2f * p
+        // The black the ball takes on for the console, over the silver.
+        Box(
+            Modifier.matchParentSize()
+                .graphicsLayer { alpha = X360SignInTimeline.swap(time()).coerceIn(0f, 1f) }
+                .drawBehind { drawCircle(Color.Black, radius = this.size.minDimension / 2f, center = center) },
+        )
+        XdLogo(size = logo, modifier = Modifier.graphicsLayer {
+            val t = time()
+            val p = X360SignInTimeline.ring(t)
+            val out = (X360SignInTimeline.swap(t) * 2f).coerceIn(0f, 1f)
+            alpha = p * (1f - out)
+            val k = (0.8f + 0.2f * p) * (1f - 0.3f * out)
+            scaleX = k
+            scaleY = k
         })
+        Box(
+            Modifier.size(logo)
+                .graphicsLayer {
+                    val inn = (X360SignInTimeline.swap(time()) * 2f - 1f).coerceIn(0f, 1f)
+                    alpha = inn
+                    val k = 0.7f + 0.3f * inn
+                    scaleX = k
+                    scaleY = k
+                }
+                .drawBehind { drawConsoleIcon() },
+        )
     }
+}
+
+/**
+ * A game console standing upright as a flat white icon for the black ball: a tall slim body with its round power
+ * button cut out of it in black. A plain shape drawn here, not anyone's artwork.
+ */
+private fun DrawScope.drawConsoleIcon() {
+    val h = size.minDimension * 1.04f
+    val bw = h * 0.3f
+    val left = center.x - bw / 2f
+    val top = center.y - h / 2f
+    drawRoundRect(Color.White, Offset(left, top), Size(bw, h), CornerRadius(bw * 0.12f))
+    // the power button, a little below the middle
+    drawCircle(Color.Black, bw * 0.17f, Offset(center.x, top + h * 0.64f))
 }

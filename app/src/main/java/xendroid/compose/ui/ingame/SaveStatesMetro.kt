@@ -69,9 +69,12 @@ import coil.request.ImageRequest
 import xendroid.compose.R
 import xendroid.compose.savestate.SaveStateBanner
 import xendroid.compose.savestate.SaveStateBusyKind
+import xendroid.compose.savestate.SaveStateConfirm
+import xendroid.compose.savestate.SaveStateConfirmKind
 import xendroid.compose.savestate.SaveStateOpStatus
 import xendroid.compose.savestate.SaveStateSlot
 import xendroid.compose.savestate.SaveStateStatusMapper
+import xendroid.compose.savestate.SaveStatesSection
 import xendroid.compose.savestate.SaveStatesUiState
 import xendroid.compose.ui.design.CHints
 import xendroid.compose.ui.design.LocalSwapConfirm
@@ -88,9 +91,10 @@ import xendroid.compose.ui.panel.GuestPanelOption
 /**
  * The save states screen drawn as the Xbox 360 Experience's side bar ([InGameMenu]'s own layout): the same panel
  * from the left edge, the charcoal band with the game and its figures, the green rule, the white list at the left
- * (here the page and what it can do) and the grey pane with the slots as lighter boxes, the chosen one framed.
- * It shows [SaveStatesUiState] and calls the handlers [SaveStatesOverlay] does; the host drives it with the same
- * keys, and the slots are one column, so up and down move down the list.
+ * (here the two sections, Save states and Load states, as its tabs) and the grey pane with the slots as lighter boxes,
+ * the chosen one framed. It shows [SaveStatesUiState] and calls the handlers [SaveStatesOverlay] does; the host drives it
+ * with the same keys (LB / RB or ← → turn to the other section), and the slots are one column, so up and down move down
+ * the list.
  */
 @Composable
 internal fun SaveStatesMetro(
@@ -98,12 +102,12 @@ internal fun SaveStatesMetro(
     menu: InGameMenuModel?,
     controller: Boolean,
     onSelectSlot: (Int) -> Unit,
+    onSection: (SaveStatesSection) -> Unit,
     onSave: () -> Unit,
     onLoad: () -> Unit,
-    onUndo: () -> Unit,
     onAskDelete: () -> Unit,
-    onCancelDelete: () -> Unit,
-    onConfirmDelete: () -> Unit,
+    onCancelConfirm: () -> Unit,
+    onConfirm: () -> Unit,
     onClose: () -> Unit,
     onColumnsChanged: (Int) -> Unit,
 ) {
@@ -116,12 +120,13 @@ internal fun SaveStatesMetro(
         val portrait = maxHeight > maxWidth
         val short = maxHeight < 400.dp
         val roomy = maxHeight >= 460.dp
-        val deleting = state.confirmDeleteSlot != null && !state.isBusy
+        val question = state.confirm.takeIf { !state.isBusy }
+        val confirming = question != null
         LaunchedEffect(Unit) { onColumnsChanged(1) }
-        val scroll = remember(deleting) { ScrollState(0) }
+        val scroll = remember(confirming) { ScrollState(0) }
         val selectedRow = remember { BringIntoViewRequester() }
-        LaunchedEffect(state.selectedSlot, state.slots.size, deleting) {
-            if (state.slots.isNotEmpty() && !deleting) {
+        LaunchedEffect(state.selectedSlot, state.slots.size, confirming) {
+            if (state.slots.isNotEmpty() && !confirming) {
                 withFrameNanos { }
                 selectedRow.bringIntoView()
             }
@@ -141,38 +146,39 @@ internal fun SaveStatesMetro(
                             .windowInsetsPadding(WindowInsets.safeDrawing.part(top = !portrait, start = true)),
                     ) {
                         MetroHead(model, controller, compactActions = false, short = short, onClose = onClose, onQuit = {}, onChanges = {})
-                        if (model.status.isNotEmpty() && !deleting && roomy) MetroStatus(model.status)
+                        if (model.status.isNotEmpty() && !confirming && roomy) MetroStatus(model.status)
                     }
                 }
                 Box(Modifier.fillMaxWidth().height(2.dp).background(c.acc))
                 Column(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.part(bottom = true, start = true))) {
                     val body = Modifier.weight(1f).fillMaxWidth()
                     if (portrait) Column(body) {
-                        MetroSaveTabs(state, deleting, onSave, onLoad, onUndo, onAskDelete)
-                        MetroSavePane(state, deleting, short, scroll, selectedRow, Modifier.weight(1f).fillMaxWidth(),
-                            onSelectSlot, onCancelDelete, onConfirmDelete)
+                        MetroSaveTabs(state, confirming, onSection)
+                        MetroSavePane(state, question, short, scroll, selectedRow, Modifier.weight(1f).fillMaxWidth(),
+                            onSelectSlot, onCancelConfirm, onConfirm)
                     } else Row(body) {
-                        MetroSaveRail(state, deleting, short, onSave, onLoad, onUndo, onAskDelete)
-                        MetroSavePane(state, deleting, short, scroll, selectedRow, Modifier.weight(1f).fillMaxHeight(),
-                            onSelectSlot, onCancelDelete, onConfirmDelete)
+                        MetroSaveRail(state, confirming, short, onSection)
+                        MetroSavePane(state, question, short, scroll, selectedRow, Modifier.weight(1f).fillMaxHeight(),
+                            onSelectSlot, onCancelConfirm, onConfirm)
                     }
                     if (controller) {
                         val swap = LocalSwapConfirm.current
-                        val confirm = if (swap) "B" else "A"
+                        val confirmGlyph = if (swap) "B" else "A"
                         val back = if (swap) "A" else "B"
+                        val loading = state.section == SaveStatesSection.LOAD
+                        val other = if (loading) SaveStatesSection.SAVE else SaveStatesSection.LOAD
                         val hints = buildList {
-                            if (deleting) {
-                                add(XdHint(confirm, stringResource(R.string.xd_hint_select)))
-                                add(XdHint(back, stringResource(R.string.xd_hint_back), onCancelDelete))
+                            if (confirming) {
+                                add(XdHint(confirmGlyph, stringResource(R.string.xd_hint_select)))
+                                add(XdHint(back, stringResource(R.string.xd_hint_back), onCancelConfirm))
                             } else {
-                                when {
-                                    state.canLoadSelected -> add(XdHint(confirm, stringResource(R.string.savestate_hint_load), onLoad))
-                                    state.canSaveSelected -> add(XdHint(confirm, stringResource(R.string.savestate_hint_save), onSave))
+                                if (loading) {
+                                    if (state.canLoadSelected) add(XdHint(confirmGlyph, stringResource(R.string.savestate_hint_load), onLoad))
+                                } else {
+                                    if (state.canSaveSelected) add(XdHint(confirmGlyph, stringResource(R.string.savestate_hint_save), onSave))
+                                    if (state.canDeleteSelected) add(XdHint("X", stringResource(R.string.savestate_hint_delete), onAskDelete))
                                 }
-                                // On an empty slot the confirm button already saves, so X would only say it twice.
-                                if (state.canSaveSelected && state.canLoadSelected) add(XdHint("X", stringResource(R.string.savestate_hint_save), onSave))
-                                if (state.canUndoNow) add(XdHint("Y", stringResource(R.string.savestate_hint_undo), onUndo))
-                                if (state.canDeleteSelected) add(XdHint("RB", stringResource(R.string.savestate_hint_delete), onAskDelete))
+                                add(XdHint("LB/RB", stringResource(R.string.xd_hint_tabs)) { onSection(other) })
                                 add(XdHint(back, stringResource(R.string.xd_hint_back), onClose))
                             }
                         }
@@ -185,111 +191,76 @@ internal fun SaveStatesMetro(
     }
 }
 
-/** Landscape: the page as the green tab, then what it can do on the chosen slot, as the side bar's list is laid out. */
+/** A section's glyph on its tab. */
+private fun SaveStatesSection.icon(): ImageVector = if (this == SaveStatesSection.SAVE) XdIcons.save else XdIcons.play
+
+/** Landscape: the two sections as the side bar's list is laid out, the open one filled green. */
 @Composable
-private fun MetroSaveRail(
-    state: SaveStatesUiState,
-    deleting: Boolean,
-    short: Boolean,
-    onSave: () -> Unit,
-    onLoad: () -> Unit,
-    onUndo: () -> Unit,
-    onAskDelete: () -> Unit,
-) {
+private fun MetroSaveRail(state: SaveStatesUiState, confirming: Boolean, short: Boolean, onSection: (SaveStatesSection) -> Unit) {
     val c = Xd.colors
     Column(
         Modifier.width(if (short) 136.dp else 156.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Row(
-            Modifier.fillMaxWidth().height(if (short) 38.dp else 44.dp).metroTabFill(true).padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
-        ) {
-            Icon(XdIcons.save, null, Modifier.size(20.dp), tint = c.onAcc)
-            Text(xdHeading(stringResource(R.string.savestate_title)), style = XdText.label.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                color = c.onAcc, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        for (section in SaveStatesSection.entries) {
+            val selected = section == state.section
+            Row(
+                // A longer name (in another language) wraps to a second line instead of being cut off.
+                Modifier.fillMaxWidth().heightIn(min = if (short) 38.dp else 44.dp).metroTabFill(selected)
+                    .clickable(enabled = !confirming && !state.isBusy, role = Role.Tab) { onSection(section) }
+                    .semantics { this.selected = selected }.padding(horizontal = 14.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
+            ) {
+                Icon(section.icon(), null, Modifier.size(20.dp), tint = if (selected) c.onAcc else c.fg3)
+                Text(xdHeading(stringResource(section.titleRes())),
+                    style = XdText.label.copy(fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
+                    color = if (selected) c.onAcc else c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
         }
-        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp).height(1.dp).background(MenuRule))
-        MetroRailAction(XdIcons.save, stringResource(R.string.savestate_action_save), state.canSaveSelected && !deleting, false, short, onSave)
-        MetroRailAction(XdIcons.play, stringResource(R.string.savestate_action_load), state.canLoadSelected && !deleting, false, short, onLoad)
-        MetroRailAction(XdIcons.reset, stringResource(R.string.savestate_action_undo), state.canUndoNow && !deleting, false, short, onUndo)
-        MetroRailAction(XdIcons.trash, stringResource(R.string.savestate_action_delete), state.canDeleteSelected && !deleting, true, short, onAskDelete)
-    }
-}
-
-@Composable
-private fun MetroRailAction(icon: ImageVector, label: String, enabled: Boolean, danger: Boolean, short: Boolean, onClick: () -> Unit) {
-    val c = Xd.colors
-    val tint = if (danger) GuideDanger else c.fg3
-    Row(
-        // A long name ("undo last load") wraps to a second line instead of being cut off.
-        Modifier.fillMaxWidth().heightIn(min = if (short) 38.dp else 44.dp).alpha(if (enabled) 1f else 0.4f)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
-    ) {
-        Icon(icon, null, Modifier.size(20.dp), tint = tint)
-        Text(xdHeading(label), style = XdText.label.copy(fontSize = 15.sp), color = if (danger) GuideDanger else c.fg,
-            maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
 /** Portrait: the same as a row of square tabs along the top. */
 @Composable
-private fun MetroSaveTabs(
-    state: SaveStatesUiState,
-    deleting: Boolean,
-    onSave: () -> Unit,
-    onLoad: () -> Unit,
-    onUndo: () -> Unit,
-    onAskDelete: () -> Unit,
-) {
+private fun MetroSaveTabs(state: SaveStatesUiState, confirming: Boolean, onSection: (SaveStatesSection) -> Unit) {
     val c = Xd.colors
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Row(
-            Modifier.height(40.dp).metroTabFill(true).padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(XdIcons.save, null, Modifier.size(18.dp), tint = c.onAcc)
-            Text(xdHeading(stringResource(R.string.savestate_title)), style = XdText.label.copy(fontWeight = FontWeight.SemiBold), color = c.onAcc, maxLines = 1)
+        for (section in SaveStatesSection.entries) {
+            val selected = section == state.section
+            Row(
+                Modifier.height(40.dp).metroTabFill(selected)
+                    .clickable(enabled = !confirming && !state.isBusy, role = Role.Tab) { onSection(section) }
+                    .semantics { this.selected = selected }.padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(section.icon(), null, Modifier.size(18.dp), tint = if (selected) c.onAcc else c.fg3)
+                Text(xdHeading(stringResource(section.titleRes())),
+                    style = XdText.label.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
+                    color = if (selected) c.onAcc else c.fg, maxLines = 1)
+            }
         }
-        MetroTabAction(XdIcons.save, stringResource(R.string.savestate_action_save), state.canSaveSelected && !deleting, false, onSave)
-        MetroTabAction(XdIcons.play, stringResource(R.string.savestate_action_load), state.canLoadSelected && !deleting, false, onLoad)
-        MetroTabAction(XdIcons.reset, stringResource(R.string.savestate_action_undo), state.canUndoNow && !deleting, false, onUndo)
-        MetroTabAction(XdIcons.trash, stringResource(R.string.savestate_action_delete), state.canDeleteSelected && !deleting, true, onAskDelete)
     }
 }
 
-@Composable
-private fun MetroTabAction(icon: ImageVector, label: String, enabled: Boolean, danger: Boolean, onClick: () -> Unit) {
-    val c = Xd.colors
-    Row(
-        Modifier.height(40.dp).alpha(if (enabled) 1f else 0.4f)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(icon, null, Modifier.size(18.dp), tint = if (danger) GuideDanger else c.fg3)
-        Text(xdHeading(label), style = XdText.label, color = if (danger) GuideDanger else c.fg, maxLines = 1)
-    }
-}
-
-/** The grey pane: the page's name big and light, what the save said, then the slots as lighter grey boxes. */
+/** The grey pane: the section's name big and light, what the save said, then the slots as lighter grey boxes. */
 @Composable
 private fun MetroSavePane(
     state: SaveStatesUiState,
-    deleting: Boolean,
+    question: SaveStateConfirm?,
     short: Boolean,
     scroll: ScrollState,
     selectedRow: BringIntoViewRequester,
     modifier: Modifier,
     onSelectSlot: (Int) -> Unit,
-    onCancelDelete: () -> Unit,
-    onConfirmDelete: () -> Unit,
+    onCancelConfirm: () -> Unit,
+    onConfirm: () -> Unit,
 ) {
     XdMetroPanelColors(grey = true) {
         val g = Xd.colors
+        val loading = state.section == SaveStatesSection.LOAD
         Box(
             modifier.background(MenuPane)
                 // A slim scroll bar down the right edge when the slots run past the pane.
@@ -305,27 +276,29 @@ private fun MetroSavePane(
                 },
         ) {
             Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(top = 6.dp)) {
-                if (!short) Text(xdHeading(stringResource(R.string.savestate_title)), style = XdText.h2.copy(fontSize = 20.sp, fontWeight = FontWeight.Light),
+                if (!short) Text(xdHeading(stringResource(state.section.titleRes())), style = XdText.h2.copy(fontSize = 20.sp, fontWeight = FontWeight.Light),
                     color = g.fg, maxLines = 1, modifier = Modifier.padding(start = 2.dp, bottom = 6.dp))
-                if (!deleting) MetroSaveBanner(state)
+                if (question == null) MetroSaveBanner(state)
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (deleting) {
-                        Text(stringResource(R.string.savestate_delete_title, slotLabel(state.confirmDeleteSlot ?: 0)), style = XdText.h2, color = g.fg,
+                    if (question != null) {
+                        Text(stringResource(question.kind.titleRes(), slotLabel(question.slotIndex)), style = XdText.h2, color = g.fg,
                             modifier = Modifier.padding(top = 8.dp))
-                        Text(stringResource(R.string.savestate_delete_body), style = XdText.bodySm, color = g.fg2)
+                        Text(stringResource(question.kind.bodyRes()), style = XdText.bodySm, color = g.fg2)
                         GuestPanelOption(
-                            label = stringResource(R.string.menu_cancel), selected = state.confirmDeleteButton == 0, onClick = onCancelDelete,
+                            label = stringResource(R.string.menu_cancel), selected = state.confirmButton == 0, onClick = onCancelConfirm,
                             modifier = Modifier.padding(top = 6.dp),
                         )
                         GuestPanelOption(
-                            label = stringResource(R.string.savestate_action_delete), selected = state.confirmDeleteButton == 1,
-                            onClick = onConfirmDelete, danger = true,
+                            label = stringResource(question.kind.actionRes()), selected = state.confirmButton == 1,
+                            onClick = onConfirm, danger = question.kind == SaveStateConfirmKind.DELETE,
                         )
                     } else {
                         state.slots.forEachIndexed { index, slot ->
                             val selected = index == state.selectedSlot
                             MetroSlotCard(
                                 slot, selected, enabled = !state.isBusy,
+                                // Where a state is loaded, a slot with nothing to load is dimmed.
+                                dim = loading && !slot.loadable,
                                 modifier = if (selected) Modifier.bringIntoViewRequester(selectedRow) else Modifier,
                             ) { onSelectSlot(index) }
                         }
@@ -364,14 +337,14 @@ private fun MetroSaveBanner(state: SaveStatesUiState) {
 
 /** One slot as a box of the pane: its picture, its name and when it was made, how the file stands at the right; framed while chosen. */
 @Composable
-private fun MetroSlotCard(slot: SaveStateSlot, selected: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun MetroSlotCard(slot: SaveStateSlot, selected: Boolean, enabled: Boolean, dim: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = Xd.colors
     val shape = xdRound(12.dp)
     // The highlight eases onto the slot the controller moves to (and off the one it leaves), as the menu's rows do.
     val pick by animateFloatAsState(if (selected) 1f else 0f, tween(durationMillis = 110), label = "slotCard")
     val lit = c.acc.copy(alpha = 0.4f).compositeOver(c.solid(c.s1))
     Row(
-        modifier.fillMaxWidth().heightIn(min = 62.dp)
+        modifier.fillMaxWidth().heightIn(min = 62.dp).alpha(if (dim) 0.5f else 1f)
             .semantics(mergeDescendants = true) { this.selected = selected }
             .clip(shape)
             .background(lerp(c.s1, lit, pick))

@@ -80,9 +80,10 @@ the game sheet, profiles, content, controls, drivers, dialogs and the in-game me
   name; with a picture of your own as the background, that picture stays behind the page.
 - **Sign-in notice**: right after the picker (once per app start, and when the experience is turned
   on) a closed ring holding the app's mark slides up from the bottom edge while a green sweep goes round
-  it, then a charcoal pill opens out from it and the player's name reads "signed in". After a few
-  seconds the name goes, the pill closes round the ring again and the ring slides down. It has the
-  sign-in sound. Drawn in code in the console notice's greys (a flat pill with a faint pale glow, a dark
+  it, then a charcoal pill opens out from it and the player's name reads "signed in". The ball in the
+  ring changes while the name reads: the ball goes black and the app's mark gives way to a flat white upright
+  game console, then the mark comes back. After a few seconds the name goes, the pill closes round the ring again and the ring
+  slides down. It has the sign-in sound. Drawn in code in the console notice's greys (a flat pill with a faint pale glow, a dark
   ring in four grey quarters with the sweep settling on the player's own, and a silver ball), placed
   at the bottom centre as the console's was, with none of its art.
 - **Sounds** (on by default; Settings → Interface → Xbox 360 Experience sounds, or the sounds tile on the settings channel), one

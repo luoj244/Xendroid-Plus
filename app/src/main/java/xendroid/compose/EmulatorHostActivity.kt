@@ -110,6 +110,8 @@ import xendroid.compose.savestate.SaveStateOpKind
 import xendroid.compose.savestate.SaveStateOpStatus
 import xendroid.compose.savestate.SaveStateRepository
 import xendroid.compose.savestate.SaveStateStatusMapper
+import xendroid.compose.savestate.SaveStateConfirmKind
+import xendroid.compose.savestate.SaveStatesSection
 import xendroid.compose.savestate.SaveStatesUiState
 import xendroid.compose.savestate.SurfaceThumbnailCapturer
 import xendroid.compose.savestate.XsavSlotMetadata
@@ -2412,12 +2414,12 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                                         SaveStatesOverlay(
                                             state = saveStatesState.value,
                                             onSelectSlot = { idx -> saveStatesState.value = saveStatesState.value.selectSlot(idx) },
-                                            onSave = ::saveToSelectedSlot,
+                                            onSection = ::showSaveStatesSection,
+                                            onSave = ::requestSaveToSelectedSlot,
                                             onLoad = ::loadSelectedSlot,
-                                            onUndo = ::undoLastSaveStateLoad,
                                             onAskDelete = { saveStatesState.value = saveStatesState.value.askDeleteSelected() },
-                                            onCancelDelete = { saveStatesState.value = saveStatesState.value.cancelDelete() },
-                                            onConfirmDelete = ::confirmDeleteSaveState,
+                                            onCancelConfirm = { saveStatesState.value = saveStatesState.value.cancelConfirm() },
+                                            onConfirm = ::confirmSaveStatesQuestion,
                                             onClose = { closeSaveStates(resumeGame = false) },
                                             onColumnsChanged = { cols -> saveStatesColumns = cols },
                                             guide = menuState.value.guide,
@@ -2620,7 +2622,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                         val cur = saveStatesState.value
                         when {
                             cur.isBusy -> Unit
-                            cur.isConfirmingDelete -> saveStatesState.value = cur.cancelDelete()
+                            cur.isConfirming -> saveStatesState.value = cur.cancelConfirm()
                             else -> closeSaveStates(resumeGame = false)
                         }
                     }
@@ -2977,7 +2979,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                         val cur = saveStatesState.value
                         when {
                             cur.isBusy -> Unit
-                            cur.isConfirmingDelete -> saveStatesState.value = cur.cancelDelete()
+                            cur.isConfirming -> saveStatesState.value = cur.cancelConfirm()
                             else -> closeSaveStates(resumeGame = false)
                         }
                     }
@@ -5133,8 +5135,9 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
         saveStatesState.value = saveStatesState.value.copy(
             titleId = tid,
             gameName = loadingName,
-            confirmDeleteSlot = null,
-            confirmDeleteButton = 0,
+            section = SaveStatesSection.SAVE,
+            confirm = null,
+            confirmButton = 0,
             banner = null,
         )
         saveStatesOpen.value = true
@@ -5145,7 +5148,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
         if (saveStatesState.value.isBusy) return
         saveStatesHatDirection = 4
         saveStatesGridRepeat.release()
-        saveStatesState.value = saveStatesState.value.cancelDelete()
+        saveStatesState.value = saveStatesState.value.cancelConfirm()
         saveStatesOpen.value = false
         if (resumeGame) closeMenuAndResume() else guideTone(X360Sound.BACK)
     }
@@ -5202,8 +5205,8 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
         val slotIndex = slot.index
         saveStatesState.value = cur.copy(
             busy = SaveStateBusyOp(SaveStateBusyKind.SAVING, slotIndex),
-            confirmDeleteSlot = null,
-            confirmDeleteButton = 0,
+            confirm = null,
+            confirmButton = 0,
             banner = null,
         )
         lifecycleScope.launch {
@@ -5274,8 +5277,8 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
         val slotIndex = slot.index
         saveStatesState.value = cur.copy(
             busy = SaveStateBusyOp(SaveStateBusyKind.LOADING, slotIndex),
-            confirmDeleteSlot = null,
-            confirmDeleteButton = 0,
+            confirm = null,
+            confirmButton = 0,
             banner = null,
         )
         lifecycleScope.launch {
@@ -5335,78 +5338,16 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
         }
     }
 
-    private fun undoLastSaveStateLoad() {
-        val cur = saveStatesState.value
-        if (!cur.canUndoNow) return
-        val tid = cur.titleId ?: return
-        guideTone(X360Sound.SELECT)
-        saveStatesState.value = cur.copy(
-            busy = SaveStateBusyOp(SaveStateBusyKind.UNDOING),
-            confirmDeleteSlot = null,
-            confirmDeleteButton = 0,
-            banner = null,
-        )
-        lifecycleScope.launch {
-            try {
-                val result = withContext(Dispatchers.IO) {
-                    val status = session.undoRestore().toOpStatus()
-                    SaveStateOpRefreshResult(
-                        status = status,
-                        canSaveStatus = session.canSaveState().toOpStatus(),
-                        hasUndo = session.hasUndoState(),
-                        slots = saveStateRepository.listSlots(tid),
-                    )
-                }
-                if (isFinishing || isDestroyed) return@launch
-                recordEvent("savestate", "undo load: ${result.status}")
-                if (result.status.isOk) {
-                    saveStatesState.value = saveStatesState.value.copy(
-                        slots = result.slots,
-                        canSaveStatus = result.canSaveStatus,
-                        hasUndo = result.hasUndo,
-                        busy = null,
-                        banner = null,
-                    )
-                    Toast.makeText(
-                        this@EmulatorHostActivity,
-                        getString(R.string.savestate_ok_undone),
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                    closeSaveStates(resumeGame = true)
-                } else {
-                    val msgRes = SaveStateStatusMapper.messageRes(result.status, SaveStateOpKind.UNDO)
-                    saveStatesState.value = saveStatesState.value.copy(
-                        slots = result.slots,
-                        canSaveStatus = result.canSaveStatus,
-                        hasUndo = result.hasUndo,
-                        busy = null,
-                        banner = SaveStateBanner(msgRes, isError = true),
-                    )
-                }
-            } catch (ce: kotlinx.coroutines.CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                Log.w(TAG, "Undoing last save state load failed", t)
-                if (!isFinishing && !isDestroyed) {
-                    saveStatesState.value = saveStatesState.value.copy(
-                        busy = null,
-                        banner = SaveStateBanner(R.string.savestate_err_io, isError = true),
-                    )
-                }
-            }
-        }
-    }
-
     private fun confirmDeleteSaveState() {
         val cur = saveStatesState.value
         if (cur.isBusy) return
         val tid = cur.titleId ?: return
-        val slotIndex = cur.confirmDeleteSlot ?: return
+        val slotIndex = cur.confirm?.takeIf { it.kind == SaveStateConfirmKind.DELETE }?.slotIndex ?: return
         guideTone(X360Sound.SELECT)
         saveStatesState.value = cur.copy(
             busy = SaveStateBusyOp(SaveStateBusyKind.DELETING, slotIndex),
-            confirmDeleteSlot = null,
-            confirmDeleteButton = 0,
+            confirm = null,
+            confirmButton = 0,
             banner = null,
         )
         lifecycleScope.launch {
@@ -5456,16 +5397,49 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
         }
     }
 
+    /**
+     * Save to the chosen slot: at once when it is empty, after a question when it would write over a state that is there
+     * (a state is not lost to a press).
+     */
+    private fun requestSaveToSelectedSlot() {
+        val cur = saveStatesState.value
+        if (!cur.canSaveSelected || cur.isConfirming) return
+        if (cur.saveReplaces) saveStatesState.value = cur.askReplaceSelected() else saveToSelectedSlot()
+    }
+
+    /** The question's yes (replace the state, delete it). */
+    private fun confirmSaveStatesQuestion() {
+        when (saveStatesState.value.confirm?.kind) {
+            SaveStateConfirmKind.REPLACE -> saveToSelectedSlot()
+            SaveStateConfirmKind.DELETE -> confirmDeleteSaveState()
+            null -> Unit
+        }
+    }
+
+    /** Turns to [target] (Save states or Load states) with the blade's sound, towards the way it turns. */
+    private fun showSaveStatesSection(target: SaveStatesSection) {
+        val cur = saveStatesState.value
+        val next = cur.showSection(target)
+        if (next == cur) return
+        saveStatesState.value = next
+        guideTone(if (target == SaveStatesSection.LOAD) X360Sound.CHANNEL_NEXT else X360Sound.CHANNEL_PREV)
+    }
+
     private fun stepSaveStatesDirection(dx: Int, dy: Int) {
         val cur = saveStatesState.value
         if (cur.isBusy) return
-        if (cur.isConfirmingDelete) {
+        if (cur.isConfirming) {
             val delta = when {
                 dx != 0 -> dx
                 dy != 0 -> dy
                 else -> 0
             }
             if (delta != 0) saveStatesState.value = cur.moveConfirm(delta)
+            return
+        }
+        // One column of slots (the Guide and the side bar): ← → turn to the other section, as they turn the Guide's blades.
+        if (saveStatesColumns == 1 && dx != 0 && dy == 0) {
+            showSaveStatesSection(if (dx > 0) SaveStatesSection.LOAD else SaveStatesSection.SAVE)
             return
         }
         saveStatesState.value = cur.moveGrid(dx, dy, saveStatesColumns)
@@ -5489,32 +5463,35 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
             return true
         }
         if (event.repeatCount > 0) return true
-        if (cur.isConfirmingDelete) {
+        if (cur.isConfirming) {
             when (xendroid.compose.gamepad.MenuButtons.intentOf(keyCode, swapConfirm)) {
                 xendroid.compose.gamepad.MenuButtons.Intent.CONFIRM -> {
-                    if (cur.confirmDeleteButton == 1) confirmDeleteSaveState()
-                    else saveStatesState.value = cur.cancelDelete()
+                    if (cur.confirmButton == 1) confirmSaveStatesQuestion()
+                    else saveStatesState.value = cur.cancelConfirm()
                 }
                 xendroid.compose.gamepad.MenuButtons.Intent.CANCEL -> {
-                    saveStatesState.value = cur.cancelDelete()
+                    saveStatesState.value = cur.cancelConfirm()
                 }
                 else -> Unit
             }
             return true
         }
         when (keyCode) {
-            KeyEvent.KEYCODE_BUTTON_X -> if (cur.canSaveSelected) saveToSelectedSlot()
-            KeyEvent.KEYCODE_BUTTON_Y -> if (cur.canUndoNow) undoLastSaveStateLoad()
+            // LB / RB turn to the other section (Save states, Load states).
             KeyEvent.KEYCODE_BUTTON_L1,
-            KeyEvent.KEYCODE_BUTTON_R1,
+            KeyEvent.KEYCODE_BUTTON_R1 ->
+                showSaveStatesSection(if (cur.section == SaveStatesSection.SAVE) SaveStatesSection.LOAD else SaveStatesSection.SAVE)
+            // X (or the keyboard's Delete) deletes the chosen state, after a question; only where states are saved.
+            KeyEvent.KEYCODE_BUTTON_X,
             KeyEvent.KEYCODE_DEL,
             KeyEvent.KEYCODE_FORWARD_DEL -> {
-                if (cur.canDeleteSelected) saveStatesState.value = cur.askDeleteSelected()
+                if (cur.section == SaveStatesSection.SAVE && cur.canDeleteSelected) saveStatesState.value = cur.askDeleteSelected()
             }
             else -> when (xendroid.compose.gamepad.MenuButtons.intentOf(keyCode, swapConfirm)) {
+                // A saves where states are saved (after a question over a state that is there) and loads where they are loaded.
                 xendroid.compose.gamepad.MenuButtons.Intent.CONFIRM -> {
-                    if (cur.canLoadSelected) loadSelectedSlot()
-                    else if (cur.canSaveSelected) saveToSelectedSlot()
+                    if (cur.section == SaveStatesSection.SAVE) requestSaveToSelectedSlot()
+                    else if (cur.canLoadSelected) loadSelectedSlot()
                 }
                 xendroid.compose.gamepad.MenuButtons.Intent.CANCEL -> closeSaveStates(resumeGame = false)
                 else -> Unit
