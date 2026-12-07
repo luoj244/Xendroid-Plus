@@ -97,6 +97,7 @@ import xendroid.compose.core.AllFilesAccess
 import xendroid.compose.data.Game
 import xendroid.compose.gamepad.NavRepeat
 import xendroid.compose.ui.compress.GameCompressViewModel
+import xendroid.compose.ui.design.CGuide
 import xendroid.compose.ui.design.LocalSwapConfirm
 import xendroid.compose.ui.design.LocalXdToast
 import xendroid.compose.ui.design.PadButton
@@ -217,10 +218,13 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
     var viewQuery by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
     var editing by rememberSaveable { mutableStateOf(false) }
-    // The Guide (Back + Start, the Xbox / Home button, or the player in the corner).
+    // The Guide (the device's Back key, Select then Start, the Xbox / Home button, or the player in the corner).
     var guideOpen by remember { mutableStateOf(false) }
     // The Guide has begun to slide away: the legend along the foot can start coming back under it.
     var guideClosing by remember { mutableStateOf(false) }
+    // The Start menu, the blade of the screens' own (Start, or its hint along the foot); it has begun to slide away when [startClosing].
+    var startMenu by remember { mutableStateOf(false) }
+    var startClosing by remember { mutableStateOf(false) }
     // The tile being customized (its own picture and name): X or a long press on an app's tile.
     var customizing by remember { mutableStateOf<X360TileSpec?>(null) }
     // The game whose page is open (X, or a long press, on a game): its hero, tiles and details.
@@ -374,9 +378,14 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
         findAllArt = findAllArt,
     )
     fun openGuide() {
-        if (guideOpen || booting || picking || editing || artPicker != null) return
+        if (guideOpen || startMenu || booting || picking || editing || artPicker != null) return
         sound(X360Sound.OPEN)
         guideOpen = true
+    }
+    fun openStartMenu() {
+        if (startMenu || guideOpen || booting || picking || editing || artPicker != null || customizing != null || gameMenu != null) return
+        sound(X360Sound.SELECT)
+        startMenu = true
     }
     // The Guide opened over Settings (or another screen the tiles open) sends what only the dashboard can do, once it is up.
     val ask = X360GuideRequest.ask
@@ -463,7 +472,11 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                     // turns a gamepad button nobody handled into a confirm press, which launched the
                     // game under the cursor when Start came before Select. A dialog or the search
                     // keyboard keeps its own use of Start.
-                    !(editing || customizing != null || gameMenu != null || artPicker != null)
+                    val free = !(editing || customizing != null || gameMenu != null || artPicker != null)
+                    // Start, pressed alone, opens the Start menu, as it does on the screens the tiles open.
+                    if (free && code == AndroidKeyEvent.KEYCODE_BUTTON_START && e.type == KeyEventType.KeyDown &&
+                        e.nativeKeyEvent.repeatCount == 0 && !guideOpen && !startMenu) openStartMenu()
+                    free
                 }
                 AndroidKeyEvent.KEYCODE_BUTTON_MODE -> {
                     if (!guideOpen && e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) { openGuide(); true } else false
@@ -501,11 +514,12 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                             profileName = profileName,
                             profileLine = profileLine,
                             profilePicture = profilePicture,
-                            paused = editing || booting || picking || guideOpen || customizing != null || gameMenu != null || artPicker != null,
-                            legendHidden = { guideOpen && !guideClosing },
+                            paused = editing || booting || picking || guideOpen || startMenu || customizing != null || gameMenu != null || artPicker != null,
+                            legendHidden = { (guideOpen && !guideClosing) || (startMenu && !startClosing) },
                             onChannel = goTo,
                             onHeaderFocused = { headerFocused = it },
                             onProfile = { openGuide() },
+                            onStart = { openStartMenu() },
                             onCustomize = { spec ->
                                 if (spec.look is X360Look.Action) { sound(X360Sound.OPEN); customizing = spec }
                             },
@@ -524,7 +538,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                             onDetails = pageActions.details,
                             onPin = pageActions.pin,
                             onBack = { sound(X360Sound.CLOSE); view = null; viewQuery = "" },
-                            paused = guideOpen,
+                            paused = guideOpen || startMenu,
                             onOpenGuide = { openGuide() },
                         )
                     }
@@ -543,7 +557,7 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                     art = art(g),
                     pinned = data.favorite(g),
                     played = data.played(g),
-                    paused = artPicker != null || guideOpen,
+                    paused = artPicker != null || guideOpen || startMenu,
                     legendHidden = (artPicker != null && !artClosing) || (guideOpen && !guideClosing),
                     onOpenGuide = { openGuide() },
                     startTile = gameMenuTile,
@@ -565,6 +579,8 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                     profilePicture = profilePicture,
                 )
             }
+            // The Start menu's blade, over the pages (a window of its own, with its own shade).
+            if (startMenu) CGuide(onDismiss = { startMenu = false; startClosing = false }, library = false, onClosing = { startClosing = true })
             artPicker?.let { g ->
                 X360GameArt(
                     game = g,
@@ -666,6 +682,7 @@ private fun X360Channels(
     onChannel: (Int) -> Unit,
     onHeaderFocused: (Boolean) -> Unit,
     onProfile: () -> Unit,
+    onStart: () -> Unit,
     /** X or a long press on a tile without details: its own picture and name. */
     onCustomize: (X360TileSpec) -> Unit,
 ) {
@@ -910,6 +927,7 @@ private fun X360Channels(
                 Triple(if (swap) "A" else "B", stringResource(R.string.x360_back), live(onBack)),
                 Triple("X", stringResource(R.string.x360_details), live(onDetails)),
                 Triple("Back", stringResource(R.string.x360_legend_guide), live(onProfile)),
+                Triple("Start", stringResource(R.string.x360_legend_start), live(onStart)),
             ),
             modifier = Modifier.zIndex(2f).graphicsLayer {
                 val f = legendFade.value

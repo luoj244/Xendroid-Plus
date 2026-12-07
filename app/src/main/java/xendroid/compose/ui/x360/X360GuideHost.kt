@@ -94,3 +94,13 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is ContextWrapper -> baseContext.findActivity()
     else -> null
 }
+
+/**
+ * Select is bound to nothing in the Xbox 360 Experience. A Select no screen takes reaches the app as a Back press from the pad (Android's
+ * fallback for it), which a screen would take for going back (Settings went back to its list of sections) or the Guide for its key.
+ * The navigation host sets [selectIsNothing] while the experience is on; [xendroid.compose.MainActivity] then drops that Back.
+ */
+internal object X360PadKeys {
+    @Volatile
+    var selectIsNothing: Boolean = false
+}

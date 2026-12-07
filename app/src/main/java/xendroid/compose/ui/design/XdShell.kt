@@ -50,6 +50,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,8 +77,10 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -768,6 +771,9 @@ fun CHints(hints: List<XdHint>, modifier: Modifier = Modifier, trailing: String?
     val c = Xd.colors
     // A slim bar (a panel's foot) takes smaller glyphs and type.
     val slim = height < 36.dp
+    // The Xbox 360 Experience calls the menu button by the pad's name for it.
+    val menuLabel = stringResource(R.string.xd_hint_menu)
+    val startLabel = stringResource(R.string.xd_hint_start)
     Row(
         modifier.fillMaxWidth().height(height)
             // [scrim] false: inside a panel, which has its own background and padding.
@@ -783,7 +789,8 @@ fun CHints(hints: List<XdHint>, modifier: Modifier = Modifier, trailing: String?
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 for (b in h.buttons.split('/')) ButtonGlyph(b, if (slim) 19.dp else 22.dp)
-                Text(xdHeading(h.label), style = XdText.labelSm.copy(fontSize = if (slim) 11.5.sp else 12.5.sp), color = c.fg2, maxLines = 1)
+                val label = if (XdSkin.x360 && h.buttons == "\u2261" && h.label == menuLabel) startLabel else h.label
+                Text(xdHeading(label), style = XdText.labelSm.copy(fontSize = if (slim) 11.5.sp else 12.5.sp), color = c.fg2, maxLines = 1)
             }
         }
         if (trailing != null) {
@@ -814,11 +821,11 @@ fun ButtonGlyph(button: String, size: Dp = 22.dp) {
         return
     }
     if (XdSkin.x360 && button == "Back") {
-        BackPill(size)
+        PadPill(size, back = true)
         return
     }
-    if (XdSkin.x360 && button == "\u2261") {
-        MenuGlyph(size)
+    if (XdSkin.x360 && (button == "\u2261" || button == "Start")) {
+        PadPill(size, back = false)
         return
     }
     val (bg, fg) = when (button) {
@@ -958,38 +965,57 @@ private fun Trigger(label: String, size: Dp) {
     }
 }
 
-/** The menu button: a charcoal disc with the three bars of its mark in white, as flat as the lettered buttons. */
-@Composable
-private fun MenuGlyph(size: Dp) {
-    val d = size * PAD_SCALE
-    Canvas(Modifier.size(d).padShadow(CircleShape).clip(CircleShape)) {
-        val s = this.size.minDimension
-        drawRect(PadDark)
-        val barW = s * 0.46f
-        val barT = s * 0.075f
-        for (i in -1..1) {
-            drawRoundRect(
-                Color.White, Offset((s - barW) / 2f, s / 2f + i * s * 0.17f - barT / 2f), Size(barW, barT),
-                cornerRadius = CornerRadius(barT / 2f),
-            )
-        }
-    }
-}
-
 /**
- * The Back button in the dashboard's legend: flat like the A, B and X beside it, a pill as tall as they are with its name in
- * white, in the charcoal of the bumpers and triggers. The lighter grey it was is the grey of the floor behind the legend,
- * so it did not show.
+ * The Back and Start buttons as a pad has them: a flat pill in the charcoal of the bumpers and triggers, a little under twice as
+ * wide as it is tall (as tall as the lettered buttons beside it). Back, the Guide's button, carries a return arrow (an arrowhead pointing
+ * left on a shaft that turns back on itself); Start a filled white arrow pointing right. The menu button's hint is Start. The shapes are drawn here, in the
+ * legend's flat style.
  */
 @Composable
-private fun BackPill(size: Dp) {
-    Box(
-        Modifier.height(size).widthIn(min = size).padShadow(RoundedCornerShape(percent = 50)).clip(RoundedCornerShape(percent = 50))
-            .background(PadDark).padding(horizontal = size * 0.36f),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text("Back", style = XdText.tiny.copy(fontWeight = FontWeight.ExtraBold, fontSize = if (size < 20.dp) 9.sp else 10.sp),
-            color = Color.White, maxLines = 1)
+private fun PadPill(size: Dp, back: Boolean) {
+    val h = size * PAD_SCALE
+    val shape = RoundedCornerShape(percent = 50)
+    Canvas(Modifier.size(h * 1.9f, h).padShadow(shape).clip(shape)) {
+        val w = this.size.width
+        val ht = this.size.height
+        drawRect(PadDark)
+        val cx = w / 2f
+        val cy = ht / 2f
+        if (back) {
+            // A return arrow: an open arrowhead pointing left, its shaft running right, turning down and coming back left to a short end.
+            val gw = ht * 0.74f
+            val gh = ht * 0.44f
+            val line = ht * 0.07f
+            val ox = cx - gw / 2f + line / 2f
+            val oy = cy - gh / 2f + line / 2f
+            val iw = gw - line
+            val ih = gh - line
+            val shaftY = oy + ih * 0.34f
+            val backY = oy + ih
+            val head = ih * 0.34f
+            val right = ox + iw
+            val r = ((backY - shaftY) / 2f).coerceAtMost(ih * 0.30f)
+            val path = Path().apply {
+                moveTo(ox + iw * 0.20f, shaftY - head); lineTo(ox, shaftY); lineTo(ox + iw * 0.20f, shaftY + head)
+                moveTo(ox, shaftY)
+                lineTo(right - r, shaftY)
+                arcTo(androidx.compose.ui.geometry.Rect(right - 2f * r, shaftY, right, shaftY + 2f * r), -90f, 90f, false)
+                lineTo(right, backY - r)
+                arcTo(androidx.compose.ui.geometry.Rect(right - 2f * r, backY - 2f * r, right, backY), 0f, 90f, false)
+                lineTo(ox + iw * 0.42f, backY)
+            }
+            drawPath(path, Color.White, style = Stroke(width = line, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = StrokeJoin.Round))
+        } else {
+            val len = ht * 0.30f
+            val tall = ht * 0.40f
+            val arrow = Path().apply {
+                moveTo(cx + len / 2f, cy); lineTo(cx - len / 2f, cy - tall / 2f); lineTo(cx - len / 2f, cy + tall / 2f)
+                close()
+            }
+            // Filled, and edged with a thin round-cornered line so its three corners are soft, not sharp.
+            drawPath(arrow, Color.White)
+            drawPath(arrow, Color.White, style = Stroke(width = ht * 0.06f, join = StrokeJoin.Round))
+        }
     }
 }
 
@@ -1317,11 +1343,12 @@ private class GuideEntry(val icon: ImageVector, @androidx.annotation.StringRes v
  * drawn as the console's blade.
  */
 @Composable
-fun CGuide(onDismiss: () -> Unit) {
+fun CGuide(onDismiss: () -> Unit, library: Boolean = true, onClosing: () -> Unit = {}) {
     val nav = LocalXdNavigator.current
     val toggle = rememberX360Switch()
     val areas = buildList {
-        add(GuideEntry(XdIcons.grid, R.string.xd_guide_library) { nav.area(XdArea.GAMES) })
+        // The dashboard has no use for the line that goes back to it.
+        if (library) add(GuideEntry(XdIcons.grid, R.string.xd_guide_library) { nav.area(XdArea.GAMES) })
         if (xendroid.compose.core.AllFilesAccess.isSupported) {
             add(GuideEntry(XdIcons.folder, R.string.lib_menu_folders) { nav.shortcut(XdShortcut.FOLDERS) })
         }
@@ -1340,17 +1367,53 @@ fun CGuide(onDismiss: () -> Unit) {
     }
     val sound = LocalX360Sound.current
     // Backing out of the menu (B or Back, Start, a tap outside it) plays the back sound; a line chosen closes it with the select sound of its own.
-    val back: () -> Unit = { sound(X360Sound.BACK); onDismiss() }
+    // In the Xbox 360 Experience the blade slides away first ([leaving]), and is dismissed when it is gone.
+    var leaving by remember { mutableStateOf(false) }
+    val back: () -> Unit = {
+        if (XdSkin.x360) {
+            if (!leaving) { sound(X360Sound.BACK); leaving = true }
+        } else {
+            sound(X360Sound.BACK)
+            onDismiss()
+        }
+    }
+    // The sounds of the screens' own player: the settings' move as the focus steps from line to line, the select sound for a line chosen.
+    // The dashboard has neither (it has its own player), so there the same two sounds play through that.
+    val ownMove: (() -> Unit)? = remember(sound) {
+        if (!XdSkin.x360) null else {
+            var last = 0L
+            val step: () -> Unit = {
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - last > 70L) {
+                    last = now
+                    sound(X360Sound.MOVE_SETTINGS)
+                }
+            }
+            step
+        }
+    }
+    val ownSelect: (() -> Unit)? = remember(sound) { if (XdSkin.x360) ({ sound(X360Sound.SELECT); Unit }) else null }
+    val select = LocalSelectSound.current ?: ownSelect
     // The line that takes the focus as the menu opens is not a move: the select sound that opened it is heard alone.
-    val move = LocalFocusMove.current
+    val move = LocalFocusMove.current ?: ownMove
     val openedAt = remember { android.os.SystemClock.uptimeMillis() }
     val moveAfterOpen = remember<(() -> Unit)?>(move) {
         move?.let { m -> { if (android.os.SystemClock.uptimeMillis() - openedAt > 450L) m() } }
     }
+    // What is under the menu can start to come back as the blade begins to slide away.
+    LaunchedEffect(leaving) { if (leaving) onClosing() }
     Dialog(onDismissRequest = back, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        if (XdSkin.x360) {
+            // The menu draws its own shade and its own coming and going: the window's dim (which came in at once, over the shade) and its
+            // fade are left out, or the screen went dark before the blade had moved.
+            (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { w ->
+                w.setDimAmount(0f)
+                w.setWindowAnimations(-1)
+            }
+        }
         XdDialogEdgeToEdge()
-        CompositionLocalProvider(LocalFocusMove provides moveAfterOpen) {
-            if (XdSkin.x360) X360StartMenu(nav.gamertag, nav.gamerpic, areas, modes, onDismiss, back) else PlainStartMenu(nav.gamertag, areas, modes, onDismiss, back)
+        CompositionLocalProvider(LocalFocusMove provides moveAfterOpen, LocalSelectSound provides select) {
+            if (XdSkin.x360) X360StartMenu(nav.gamertag, nav.gamerpic, areas, modes, leaving, onDismiss, back) else PlainStartMenu(nav.gamertag, areas, modes, onDismiss, back)
         }
     }
 }
@@ -1398,27 +1461,48 @@ private fun PlainStartMenu(gamertag: String?, areas: List<GuideEntry>, modes: Li
  * picture and name above it, a light column of lines with the chosen one in green, the buttons under it.
  */
 @Composable
-private fun X360StartMenu(gamertag: String?, picture: Any?, areas: List<GuideEntry>, modes: List<GuideEntry>, onDismiss: () -> Unit, onBack: () -> Unit) {
+private fun X360StartMenu(gamertag: String?, picture: Any?, areas: List<GuideEntry>, modes: List<GuideEntry>, leaving: Boolean, onDismiss: () -> Unit, onBack: () -> Unit) {
     val first = remember { FocusRequester() }
     val slide = remember { Animatable(0f) }
     val name = gamertag?.ifBlank { null } ?: stringResource(R.string.x360_player)
     val shade = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 4f)
     val swap = LocalSwapConfirm.current
+    // The blade slides in from the left edge as the shade comes up under it; the first line takes the focus once it is laid out (asked
+    // before that, in a window that has only just opened, it was not given).
     LaunchedEffect(Unit) {
+        launch { slide.animateTo(1f, tween(260, easing = X360Ease)) }
+        withFrameNanos { }
         runCatching { first.requestFocus() }
-        slide.animateTo(1f, tween(240, easing = X360Ease))
+    }
+    // Leaving: the blade slides back out, the shade goes with it, and the menu is dismissed when it is gone.
+    LaunchedEffect(leaving) {
+        if (leaving) {
+            slide.animateTo(0f, tween(190))
+            onDismiss()
+        }
     }
     BoxWithConstraints(
         Modifier.fillMaxSize()
-            .graphicsLayer { alpha = slide.value }
-            .background(Color.Black.copy(alpha = 0.74f))
-            .tapOnly(onBack)
-            .onPreviewKeyEvent { e -> if (padButtonOf(e) == PadButton.START) { onBack(); true } else false },
+            .drawBehind { drawRect(Color.Black.copy(alpha = 0.74f * slide.value)) }
+            .tapOnly { if (!leaving) onBack() }
+            // Start closes it; while it is going nothing else is taken.
+            .onPreviewKeyEvent { e ->
+                when {
+                    leaving -> true
+                    padButtonOf(e) == PadButton.START -> { onBack(); true }
+                    else -> false
+                }
+            },
     ) {
         val panelW = minOf(340.dp, maxWidth * 0.86f)
         Column(
             Modifier.fillMaxHeight().width(panelW)
-                .graphicsLayer { translationX = -(1f - slide.value) * 28.dp.toPx() }
+                .graphicsLayer {
+                    val p = slide.value
+                    translationX = -(1f - p) * panelW.toPx() * 0.5f
+                    // It is there before it has finished moving, so it slides in, not fades in.
+                    alpha = (p * 2.2f).coerceAtMost(1f)
+                }
                 .tapOnly {}
                 .windowInsetsPadding(WindowInsets.safeDrawing.part(top = true, start = true, bottom = true))
                 .padding(start = 10.dp, top = 12.dp, bottom = 6.dp),

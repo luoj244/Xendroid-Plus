@@ -64,6 +64,7 @@
     <string name="x360_play">jogar</string>
     <string name="x360_details">detalhes</string>
     <string name="x360_legend_guide">guia</string>
+    <string name="x360_legend_start">start</string>
     <string name="x360_select">selecionar</string>
     <string name="x360_pin">fixar</string>
     <string name="x360_unpin">desafixar</string>

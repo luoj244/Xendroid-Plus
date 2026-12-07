@@ -527,6 +527,11 @@ fun AppNavHost(container: AppContainer) {
             nav.popBackStack()
         }
     }
+    // Select is bound to nothing in the Xbox 360 Experience: MainActivity drops the Back that a Select no screen takes turns into (see X360PadKeys).
+    androidx.compose.runtime.DisposableEffect(x360On.value) {
+        xendroid.compose.ui.x360.X360PadKeys.selectIsNothing = x360On.value
+        onDispose { xendroid.compose.ui.x360.X360PadKeys.selectIsNothing = false }
+    }
     // The Guide itself, in place over that screen: the dashboard's own Guide. Its lines that lead to a screen go there (one entry
     // above the library, as the Start menu's do); the ones only the dashboard can do take the player back to it.
     LaunchedEffect(away, x360On.value) { if (!away || !x360On.value) guideHost = false }

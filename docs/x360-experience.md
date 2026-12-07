@@ -184,9 +184,19 @@ Windows; they are written anew for Android, with none of DashX360's code or artw
   Left / right or LB / RB change tab, up / down move, A chooses, B or Back (or the chord again) closes.
   On the dashboard itself Back opens the Guide, so B is what goes back: from another channel to home,
   where it asks to press again before leaving (a screen opened over the dashboard still takes Back as back).
-  The chord works in either order, and Select or Start pressed alone do nothing on the dashboard:
-  it takes them itself, because Android turns a gamepad button nobody handled into a confirm press
-  (which launched the game under the cursor when Start came first).
+  Select is bound to nothing in the experience: Android turns a Select no screen takes into a Back press from the pad, and the app
+  drops that one (it used to open the Guide on the dashboard, and in Settings it went back to the list of sections). B goes back.
+  The chord is Select held, then Start. Select alone does nothing on the dashboard; Start alone opens the Start menu (below, and
+  the legend's **Start**). The dashboard takes both itself, because Android turns a gamepad button nobody handled into a confirm press
+  (which launched the game under the cursor when Start was pressed).
+- **Button hints**: the Back and Start buttons in a hint bar are flat charcoal pills. Back, the Guide's button, carries a
+  return arrow (an arrowhead pointing left on a shaft that turns back on itself); Start a filled white arrow pointing right. Both are drawn in code; the
+  menu button's hint reads **Start** in the Xbox 360 Experience.
+- **Start menu**: Start, on the dashboard and over any screen the tiles open (Settings, controls...), opens the blade at the left edge (the dashboard's leaves out the line back to the library): it slides in over a
+  shade that comes up with it, the first line has the focus once it is in place, and it slides back out (Start, B or Back) before it
+  is gone. The window's own dim and fade are left out, so the screen is not darkened before the blade has moved. Its lines make the
+  settings' move sound as the focus steps and the select sound when one is chosen, on the dashboard as over the screens, and the
+  dashboard's legend steps aside while it is up and returns as the blade slides away.
 - **Game art**: X, or a long press, on a game opens its menu: play, details, pin and **game art**.
   Game art has the places to look along the top (LB / RB): **SteamGridDB**, **XboxUnity** (the
   cover library Aurora uses) and **your files**. Under them are the

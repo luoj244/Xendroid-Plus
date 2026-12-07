@@ -2972,6 +2972,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
             navRepeat.release()
             navRepeat.press(direction, event.eventTime)
         }
+        // The Xbox guide's key: the pad's Mode (Xbox / Home) button. Select is left to the game, which may use it.
         if (keyCode == KeyEvent.KEYCODE_BUTTON_MODE && !hasGuestPrompt()) {
             if (event.repeatCount == 0) {
                 when {
