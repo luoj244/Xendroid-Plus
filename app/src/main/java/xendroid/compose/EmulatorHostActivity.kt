@@ -102,6 +102,7 @@ import xendroid.compose.ui.ingame.InGamePage
 import xendroid.compose.ui.ingame.SaveStatesOverlay
 import xendroid.compose.ui.x360.LocalX360Sound
 import xendroid.compose.ui.x360.X360Sound
+import xendroid.compose.ui.ingame.formatMenuDriverStat
 import xendroid.compose.savestate.MetadataReader
 import xendroid.compose.savestate.SaveStateBanner
 import xendroid.compose.savestate.SaveStateBusyKind
@@ -165,6 +166,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
         /** 15e: shown while the game starts; a path to one of this app's own cover files. */
         const val EXTRA_GAME_NAME = "game_name"
         const val EXTRA_GAME_ART = "game_art"
+        const val EXTRA_TITLE_ID = "title_id"
         /** 15e: "Try again" asks the main process to start the game again in a new :emu. */
         const val ACTION_RELAUNCH_GAME = "xendroid.intent.action.RELAUNCH_GAME"
         /** R4 "Start with…": command-line cvars for this launch only, honoured with this app's
@@ -174,7 +176,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
         /** The extras a relaunch carries over (the game, its discs, what the loading screen shows,
          *  the options of this launch). */
         val RELAUNCH_EXTRAS = listOf(EXTRA_GAME_URI, EXTRA_DISC_LABELS, EXTRA_DISC_PATHS, EXTRA_GAME_NAME, EXTRA_GAME_ART,
-            EXTRA_LAUNCH_ARGS, EXTRA_LAUNCH_TOKEN)
+            EXTRA_TITLE_ID, EXTRA_LAUNCH_ARGS, EXTRA_LAUNCH_TOKEN)
 
         private const val KC_DPAD_LEFT = 0
         private const val KC_DPAD_UP = 1
@@ -585,6 +587,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
     /** The touch layout's "Hide while a controller plays P1", read outside composition. */
     private var hideTouchWithController = true
     private val menuState = mutableStateOf(InGameMenuState())
+    private val menuPadNav = mutableStateOf(false)
     private val menuPaused = mutableStateOf(false)
     private val editorOpen = mutableStateOf(false)
     private val keymapOpen = mutableStateOf(false)
@@ -956,6 +959,18 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
             // no run and boots nothing (the activity is already finishing).
             if (bootCancelled) return@launch
 
+            // A game opened straight from a shortcut or a frontend, before the library ever ran,
+            // had no profile (e.g. Forza Horizon stops at "No Gamer Profiles"). Run only after
+            // external storage permission is granted and reuse session's active ContentLease.
+            session.activeContentLease?.let { lease ->
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        xendroid.compose.core.ProfileBootstrap.ensureDefaultProfile(applicationContext, lease)
+                    }
+                }
+            }
+            if (bootCancelled) return@launch
+
             // Runs left open by a :emu that died (crash, kill) are closed first, then this
             // run starts. Frontend-only launches never start the main process to do it.
             runId = withContext(Dispatchers.IO) {
@@ -996,6 +1011,24 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                 recordEvent("boot guard", notice, flush = true)
             }
 
+            // Prevent unbounded shader/pipeline cache growth across many titles (4 GiB LRU cap;
+            // never touches guest cache0/cache1/vfs_cache partitions or saves). Guard D2: refresh
+            // the launching title's shader cache mtime and pass its titleId as keepTitleId; skip
+            // eviction when titleId is unknown so a warm cache is never evicted unprotected.
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val launchTitleId = bootGuardTitleId
+                        ?: ProfileBootGuard.normalizeTitleId(intent?.getStringExtra(EXTRA_TITLE_ID))
+                    val trimmed = xendroid.compose.core.ShaderCaches.trimForLaunch(
+                        resolveShaderCacheRoot(),
+                        launchTitleId,
+                    )
+                    if (trimmed.files > 0) {
+                        Log.i(TAG, "Trimmed ${trimmed.files} old shader cache files (${trimmed.bytes / (1024 * 1024)} MB)")
+                    }
+                }.onFailure { Log.w(TAG, "Trimming shader cache failed", it) }
+            }
+
             prepareNativeRealPath(gameUri)
 
             // Re-apply the saved display setting immediately before the
@@ -1004,6 +1037,16 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                 persistFullscreenStretchConfig(
                     fullscreenStretchEnabled.value
                 )
+            }
+            // The core reads game patches only from disk: the catalog files that switch a
+            // patch on by default are copied there (a copy the user changed is kept).
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    xendroid.compose.patches.PatchStore(
+                        xendroid.compose.patches.AssetPatchAssets(applicationContext),
+                        xendroid.compose.patches.PatchPaths.patchesDir(),
+                    ).prepareForLaunch()
+                }.onFailure { Log.w(TAG, "Preparing game patches failed", it) }
             }
 
             if (bootCancelled) {
@@ -1396,9 +1439,13 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                         val mode = xendroid.compose.ui.design.InputModeStore.read(this@EmulatorHostActivity)
                             .resolve(xendroid.compose.ui.design.rememberControllerConnected())
                         xendroidTheme(mode = mode) {
-                            xendroid.compose.ui.ingame.LaunchFailureScreen(failure, loadingArt.value,
-                                onBack = ::leave, onRetry = { tryAgain() }, onShareLogs = { shareSessionLogs(null) },
-                                onRetrySystemDriver = { tryAgain(systemDriver = true) })
+                            androidx.compose.runtime.CompositionLocalProvider(
+                                xendroid.compose.ui.design.LocalSwapConfirm provides swapConfirm,
+                            ) {
+                                xendroid.compose.ui.ingame.LaunchFailureScreen(failure, loadingArt.value,
+                                    onBack = ::leave, onRetry = { tryAgain() }, onShareLogs = { shareSessionLogs(null) },
+                                    onRetrySystemDriver = { tryAgain(systemDriver = true) })
+                            }
                         }
                     }
                 }
@@ -1424,8 +1471,8 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
         }.getOrNull()?.takeIf { it in 0..100 }
         level?.let { add(xendroid.compose.ui.ingame.MenuStat("$it%", label = getString(R.string.xd_menu_battery))) }
         runCatching { session.activeDriverIdentity() }.getOrNull()?.let { d ->
-            add(xendroid.compose.ui.ingame.MenuStat(listOf(d.driverName, d.driverInfo).filter { it.isNotBlank() }.joinToString(" ")
-                .ifBlank { d.label }.take(40)))
+            val text = formatMenuDriverStat(d.driverName, d.driverInfo, d.label)
+            if (text.isNotEmpty()) add(xendroid.compose.ui.ingame.MenuStat(text))
         }
     }
 
@@ -1616,9 +1663,21 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
         }
     }
 
+    private fun resolveShaderCacheRoot(): java.io.File {
+        val configuredCache = ConfigStore(applicationContext).openLiveSnapshot().let { handle ->
+            try { handle.getString("Storage", "cache_root") } finally { handle.closeDiscard() }
+        }
+        return xendroid.compose.core.ShaderCaches.cacheRoot(
+            java.io.File(Utils.get_storage_root_path()),
+            configuredCache,
+        )
+    }
+
     private fun evaluateProfileBootGuardBeforeLaunch(gamePath: String): String? = runCatching {
         if (bootCancelled) return@runCatching null
-        val titleId = resolveBootTitleId(gamePath) ?: return@runCatching null
+        val titleId = resolveBootTitleId(gamePath)
+            ?: ProfileBootGuard.normalizeTitleId(intent?.getStringExtra(EXTRA_TITLE_ID))
+            ?: return@runCatching null
         bootGuardTitleId = titleId
         if (bootCancelled) return@runCatching null
         val store = ConfigStore(applicationContext)
@@ -1939,6 +1998,9 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                         splitRecorded = text
                     }
 
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        xendroid.compose.ui.design.LocalSwapConfirm provides swapConfirm,
+                    ) {
                     Box(Modifier.fillMaxSize().onGloballyPositioned { c ->
                         val next = c.size to c.positionInWindow().y.roundToInt()
                         if (next != layoutBox) layoutBox = next
@@ -2129,6 +2191,9 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                                             recordEvent("driver", driver.label)
                                         }
                                         if (activeTitle != null) lifecycleScope.launch(Dispatchers.IO) {
+                                            runCatching {
+                                                xendroid.compose.core.ShaderCaches.touchTitle(resolveShaderCacheRoot(), activeTitle)
+                                            }.onFailure { Log.w(TAG, "Refreshing active title shader cache mtime failed", it) }
                                             runCatching { SessionLogs.noteTitle(activeTitle, BuildConfig.VERSION_NAME) }
                                                 .onFailure { Log.w(TAG, "Writing diagnostic session context failed", it) }
                                             val profile = runCatching { firstPlayerXuid() }
@@ -2390,7 +2455,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                             if (editorOpen.value) {
                                 xendroidTheme(mode = hostMode) { GamepadEditorScreen(
                                     controller = gamepad,
-                                    onDone = { editorOpen.value = false },
+                                    onDone = { editorOpen.value = false; surfaceView?.requestFocus() },
                                     inGame = true,
                                     titleId = activeTitleState.value,
                                     gameName = loadingName,
@@ -2399,12 +2464,11 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                                 xendroidTheme(scale = uiScale, mode = hostMode) {
                                     androidx.compose.runtime.CompositionLocalProvider(
                                         xendroid.compose.ui.design.LocalXdToast provides hostToast,
-                                        xendroid.compose.ui.design.LocalSwapConfirm provides swapConfirm,
                                     ) {
                                         Box(Modifier.fillMaxSize()) {
                                             xendroid.compose.ui.keymap.KeymapScreen(
                                                 vm = hostKeymapVm,
-                                                onBack = { keymapOpen.value = false },
+                                                onBack = { keymapOpen.value = false; surfaceView?.requestFocus() },
                                                 inGame = true,
                                             )
                                             xendroid.compose.ui.design.XdToastHost(
@@ -2445,27 +2509,50 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                                         InGameMenu(
                                             state = menuSlide.held(menuState.value),
                                             model = menuModel(cfg),
-                                            onPage = { page -> menuState.value = menuState.value.goTo(page) },
-                                            onSelect = { index -> menuState.value = menuState.value.select(index) },
-                                            onAction = ::performMenuAction,
-                                            onAdjust = ::adjustMenuAction,
-                                            onChoose = ::chooseMenuOption,
-                                            onSet = ::setMenuValue,
-                                            onSetDone = ::finishMenuValue,
-                                            onGuide = ::setMenuGuide,
-                                            onLogChoice = ::chooseLogSession,
-                                            onQuitChoice = ::chooseMenuQuit,
+                                            // While the menu slides away it takes nothing: a tap on it then does not act on a closed menu.
+                                            onPage = { page ->
+                                                if (menuState.value.open) {
+                                                    menuPadNav.value = false
+                                                    menuState.value = menuState.value.goTo(page)
+                                                }
+                                            },
+                                            onSelect = { index ->
+                                                if (menuState.value.open) {
+                                                    menuPadNav.value = false
+                                                    menuState.value = menuState.value.select(index)
+                                                }
+                                            },
+                                            onAction = { action -> if (menuState.value.open) performMenuAction(action) },
+                                            onAdjust = { action, delta -> if (menuState.value.open) adjustMenuAction(action, delta) },
+                                            onChoose = { action, index -> if (menuState.value.open) chooseMenuOption(action, index) },
+                                            onSet = { action, fraction -> if (menuState.value.open) setMenuValue(action, fraction) },
+                                            onSetDone = { action -> if (menuState.value.open) finishMenuValue(action) },
+                                            onGuide = { on -> if (menuState.value.open) setMenuGuide(on) },
+                                            onLogChoice = { idx ->
+                                                if (menuState.value.open) {
+                                                    menuPadNav.value = false
+                                                    chooseLogSession(idx)
+                                                }
+                                            },
+                                            onQuitChoice = { quit ->
+                                                if (menuState.value.open) {
+                                                    menuPadNav.value = false
+                                                    chooseMenuQuit(quit)
+                                                }
+                                            },
                                             slide = { menuSlide.progress.value },
+                                            onDismiss = { if (menuState.value.open) backMenu() },
+                                            highlightSelection = (hostMode == xendroid.compose.ui.design.InputMode.CONTROLLER) || menuPadNav.value,
                                         )
                                     }
                                 }
                             } else if (
-                                booted && keyboardRequestState.value == null &&
+                                !menuState.value.open && booted && keyboardRequestState.value == null &&
                                 discRequestState.value == null && messageBoxRequestState.value == null
                             ) {
                                 // Round 2: no button over the game; a drag in from the left edge opens the menu.
                                 InGameMenuEdge(
-                                    onOpen = { openMenu() },
+                                    onOpen = { openMenu(fromPad = false) },
                                     modifier = Modifier.align(Alignment.CenterStart),
                                 )
                             }
@@ -2573,6 +2660,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                                 }
                             }
                     }
+                    }
 
                     val menuOpen = menuState.value.open
 
@@ -2637,9 +2725,11 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                     }
                     BackHandler(enabled = editorOpen.value && !keyboardOpen && !discOpen && !messageBoxOpen) {
                         editorOpen.value = false
+                        surfaceView?.requestFocus()
                     }
                     BackHandler(enabled = keymapOpen.value && !keyboardOpen && !discOpen && !messageBoxOpen) {
                         keymapOpen.value = false
+                        surfaceView?.requestFocus()
                     }
                 }
             }
@@ -2953,6 +3043,17 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                 else -> true
             }
         }
+        // Host-driven navigation for InGameMenu so a stray focused view never steals pad/menu keys.
+        if (menuState.value.open && !hasGuestPrompt() && !editorOpen.value && !keymapOpen.value && !saveStatesOpen.value &&
+            event.keyCode != KeyEvent.KEYCODE_BACK &&
+            (isControllerEvent(event) || isPanelKey(event.keyCode) || event.keyCode == KeyEvent.KEYCODE_ESCAPE)
+        ) {
+            return when (event.action) {
+                KeyEvent.ACTION_DOWN -> onKeyDown(event.keyCode, event)
+                KeyEvent.ACTION_UP -> onKeyUp(event.keyCode, event)
+                else -> true
+            }
+        }
         if ((editorOpen.value || keymapOpen.value) && !hasGuestPrompt()) {
             val code = xendroid.compose.gamepad.MenuButtons.frontendKey(event.keyCode, swapConfirm)
                 ?: return super.dispatchKeyEvent(event)
@@ -2994,7 +3095,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                         }
                     }
                     menuState.value.open -> backMenu()
-                    else -> openMenu()
+                    else -> openMenu(fromPad = true)
                 }
             }
             consumedMenuKeys.add(identity)
@@ -3028,6 +3129,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                 (keyCode == KeyEvent.KEYCODE_BUTTON_L1 || keyCode == KeyEvent.KEYCODE_BUTTON_R1)
             ) {
                 if (event.repeatCount == 0) {
+                    menuPadNav.value = true
                     menuState.value = menuState.value.changePage(
                         if (keyCode == KeyEvent.KEYCODE_BUTTON_L1) -1 else 1
                     )
@@ -3591,11 +3693,12 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     /** Opens the in-game menu; it pauses the game when the player keeps "Pause when the menu opens" on (round 2). */
-    private fun openMenu() {
+    private fun openMenu(fromPad: Boolean = false) {
         gyroCamera.stop()
         if (!menuState.value.open) resetPanelNav()
         if (menuState.value.open || hasGuestPrompt()) return
         releaseGuestInput()
+        menuPadNav.value = fromPad
         val pausedHere = pauseOnOpen.value && session.booted && !session.isPaused()
         if (pausedHere) session.pause()
         recordEvent("menu", if (pausedHere) "opened, guest paused" else "opened")
@@ -3617,6 +3720,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
     private fun closeMenuAndResume() {
         val resume = menuState.value.pausedByMenu || pausedByLifecycle
         menuState.value = menuState.value.hide()
+        menuPadNav.value = false
         recordEvent("menu", "closed")
         panelNavPrev = false
         panelNavNext = false
@@ -3632,6 +3736,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     private fun backMenu() {
+        if (!menuState.value.open || editorOpen.value || keymapOpen.value || saveStatesOpen.value) return
         if (menuState.value.logPicker) menuState.value = menuState.value.closeLogs()
         else if (menuState.value.confirmingQuit) menuState.value = menuState.value.cancelQuit()
         else closeMenuAndResume()
@@ -3839,11 +3944,11 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                 note = if (style.layout == xendroid.compose.core.HudLayout.VERTICAL) stringResource(R.string.menu_hud_position_note) else null),
             InGameAction.HUD_LOOK to MenuValue(options = listOf(stringResource(R.string.menu_opt_box), stringResource(R.string.menu_opt_outline),
                 stringResource(R.string.menu_opt_text)), selected = hudLook.value.ordinal),
-            InGameAction.HUD_SIZE to MenuValue(fraction = (hudScaleNow - xendroid.compose.core.HudPlacements.MIN_SCALE) / HUD_SCALE_SPAN, steps = 0,
+            InGameAction.HUD_SIZE to MenuValue(fraction = ((hudScaleNow - xendroid.compose.core.HudPlacements.MIN_SCALE) / HUD_SCALE_SPAN).coerceIn(0f, 1f), steps = 0,
                 text = percent.format(hudScaleNow.toDouble())),
-            InGameAction.HUD_OPACITY to MenuValue(fraction = style.opacity, steps = 0, text = percent.format(style.opacity.toDouble()),
+            InGameAction.HUD_OPACITY to MenuValue(fraction = style.opacity.coerceIn(0f, 1f), steps = 0, text = percent.format(style.opacity.toDouble()),
                 enabled = hudLook.value == xendroid.compose.core.HudLook.BOX),
-            InGameAction.HUD_COLORS to MenuValue(fraction = style.colors, steps = 0, text = percent.format(style.colors.toDouble())),
+            InGameAction.HUD_COLORS to MenuValue(fraction = style.colors.coerceIn(0f, 1f), steps = 0, text = percent.format(style.colors.toDouble())),
             // Controls
             InGameAction.TOUCH_CONTROLS to MenuValue(on = showTouchOverlay.value == true && !overlayHiddenByController.value, own = TOUCH_KEY in own),
             InGameAction.CONTROL_STYLE to MenuValue(options = listOf(stringResource(R.string.menu_opt_modern), stringResource(R.string.menu_opt_classic)),
@@ -3878,7 +3983,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                 text = stringResource(R.string.menu_save_states_note),
                 enabled = bootedState.value,
             ),
-            InGameAction.VOLUME to MenuValue(fraction = audioVolume.intValue / 100f, steps = 0, text = "${audioVolume.intValue}%", own = VOLUME_KEY in own),
+            InGameAction.VOLUME to MenuValue(fraction = (audioVolume.intValue / 100f).coerceIn(0f, 1f), steps = 0, text = "${audioVolume.intValue}%", own = VOLUME_KEY in own),
             InGameAction.MUTE to MenuValue(on = audioVolume.intValue == 0),
             InGameAction.AUTO_SAVE to MenuValue(on = autoSave.value, text = if (autoSave.value)
                 stringResource(R.string.menu_t_autosave_on, loadingName ?: activeTitleState.value ?: stringResource(R.string.app_name)) else stringResource(R.string.menu_t_autosave_off)),
@@ -4841,8 +4946,10 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
                 true
             }
             xendroid.compose.gamepad.MenuButtons.Intent.CONFIRM -> {
+                val inMenu = menuState.value.open && !hasGuestPrompt()
+                if (inMenu) menuPadNav.value = true
                 nav.activate(
-                    if (menuState.value.open && !hasGuestPrompt()) menuState.value.selected
+                    if (inMenu) menuState.value.selected
                     else panelSelectedState.intValue
                 )
                 true
@@ -4861,6 +4968,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
             !hasGuestPrompt() && !menuState.value.confirmingQuit && !menuState.value.logPicker
 
     private fun adjustSelectedRow(delta: Int) {
+        menuPadNav.value = true
         menuState.value.action?.let { adjustMenuAction(it, delta) }
     }
 
@@ -4947,6 +5055,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
         if (nav.count <= 0) return
 
         if (menuState.value.open && !hasGuestPrompt()) {
+            menuPadNav.value = true
             menuState.value = menuState.value.move(delta)
             return
         }
@@ -4976,6 +5085,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
 
         messageBoxRequestState.value =
             null
+        surfaceView?.requestFocus()
     }
 
     private fun chooseDisc(
@@ -4994,6 +5104,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
 
         discRequestState.value =
             null
+        surfaceView?.requestFocus()
     }
 
     private fun cancelDisc() {
@@ -5009,6 +5120,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
 
         discRequestState.value =
             null
+        surfaceView?.requestFocus()
     }
 
     private fun isControllerEvent(event: KeyEvent): Boolean =
@@ -5095,6 +5207,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
 
         keyboardRequestState.value =
             null
+        surfaceView?.requestFocus()
     }
 
     private fun cancelKeyboard() {
@@ -5110,6 +5223,7 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
 
         keyboardRequestState.value =
             null
+        surfaceView?.requestFocus()
     }
 
     // ---- XSAV v3 Save States overlay orchestration & host-driven 2D gamepad navigation ----

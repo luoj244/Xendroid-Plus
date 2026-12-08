@@ -1,5 +1,6 @@
 package xendroid.compose.ui.design
 
+import android.provider.Settings
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -25,6 +26,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -36,6 +38,67 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import xendroid.compose.R
+import kotlin.math.max
+import kotlin.math.min
+
+/** Primitive -> semantic spacing scale on a 4/8 dp rhythm. */
+object XdSpace {
+    val xxs: Dp = 2.dp
+    val xs: Dp = 4.dp
+    val sm: Dp = 8.dp
+    val md: Dp = 12.dp
+    val lg: Dp = 16.dp
+    val xl: Dp = 20.dp
+    val xxl: Dp = 24.dp
+}
+
+/** Component corner radius tokens. */
+object XdRadius {
+    val xs: Dp = 6.dp
+    val sm: Dp = 9.dp
+    val md: Dp = 12.dp
+    val lg: Dp = 16.dp
+    val sheet: Dp = 22.dp
+    val pill: Int = 50
+}
+
+/** Shared sizing & touch-target tokens (Android 48 dp minimum). */
+object XdSize {
+    val touchMin: Dp = 48.dp
+    val iconSm: Dp = 16.dp
+    val iconMd: Dp = 20.dp
+    val iconLg: Dp = 24.dp
+    val railWidth: Dp = 72.dp
+    val railItemWidth: Dp = 60.dp
+    val scrollFade: Dp = 20.dp
+}
+
+/** Motion duration tokens; pair with [rememberReducedMotion] to honor system accessibility settings. */
+object XdMotion {
+    const val FAST_MS: Int = 140
+    const val NORMAL_MS: Int = 210
+    const val EXIT_MS: Int = 160
+    const val CAROUSEL_MS: Int = 260
+}
+
+/** True when Android's "Remove animations" (animator_duration_scale == 0) is active. */
+@Composable
+fun rememberReducedMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        }.getOrDefault(false)
+    }
+}
+
+/** WCAG 2.x relative contrast ratio between two opaque colors (1.0..21.0). */
+fun contrastRatio(foreground: Color, background: Color): Float {
+    val fg = if (foreground.alpha < 1f) foreground.compositeOver(background) else foreground
+    val l1 = fg.luminance()
+    val l2 = background.luminance()
+    return (max(l1, l2) + 0.05f) / (min(l1, l2) + 0.05f)
+}
 
 /**
  * The look every screen takes: the standard one, or the Xbox 360 Experience's, after the 2012
@@ -102,10 +165,22 @@ data class XdColors(
     val intro: Color = Color(0xFFEC9B52),
     val boots: Color = Color(0xFFE8765C),
     val nothing: Color = Color(0xFFE4555C),
-    val none: Color = Color(0xFF7D8981),
+    val none: Color = Color(0xFF93A198),
     /** Text of an error line; red on dark is too dim for words. */
     val errText: Color = Color(0xFFFF9EA2),
     val dangerText: Color = Color(0xFFFFB3B5),
+    /** Favourite star yellow. */
+    val favorite: Color = Color(0xFFF3CF55),
+    /** Scrim behind drawers and modal sheets; strong enough for legibility over bright scenes. */
+    val scrim: Color = Color(0x99000000),
+    /** Crisp edge separating floating drawers/sheets from dark scenes behind them. */
+    val panelBorder: Color = Color(0x24DCE8E1),
+    /** Monospace code/TOML/log container colors. */
+    val codeBg: Color = Color(0xFF0A0E0C),
+    val codeFg: Color = Color(0xFFD7E2DB),
+    /** Transient toast surface & foreground. */
+    val toastBg: Color = Color(0xF7161C19),
+    val toastFg: Color = Color(0xFFEEF4EF),
     /** A setting the core already had and the app shows now ("NOVO"). */
     val exposed: Color = Color(0xFF80B8FF),
     /** Changed from the default (global screens). */
@@ -120,15 +195,17 @@ data class XdColors(
         val Touch = XdColors(
             bg = Color(0xFF0F1214), s1 = Color(0xFF15191C), s2 = Color(0xFF1B2024), s3 = Color(0xFF252B30),
             s4 = Color(0xFF30373D), sheet = Color(0xFF171C1F),
-            line = Color(0x14CDDCE8), line2 = Color(0x29CDDCE8),
-            fg = Color(0xFFEDF1F3), fg2 = Color(0xFFB2BDC4), fg3 = Color(0xFF7E8A92),
+            line = Color(0x16CDDCE8), line2 = Color(0x2ECDDCE8),
+            // fg3 lifted from #7E8A92 -> #919FA8 so normal text stays >= 4.5:1 WCAG AA even over s3 (#252B30).
+            fg = Color(0xFFEDF1F3), fg2 = Color(0xFFB7C2C9), fg3 = Color(0xFF919FA8),
             acc = Color(0xFF74D863), onAcc = Color(0xFF062A08), dyn = Color(0xFF1D4F3A), controller = false,
         )
         val Controller = XdColors(
-            bg = Color(0xFF050706), s1 = Color(0x11FFFFFF), s2 = Color(0x1AFFFFFF), s3 = Color(0x26FFFFFF),
-            s4 = Color(0x38FFFFFF), sheet = Color(0xFF121715),
-            line = Color(0x1AFFFFFF), line2 = Color(0x33FFFFFF),
-            fg = Color(0xFFF5F8F6), fg2 = Color(0xC7F5F8F6), fg3 = Color(0x8FF5F8F6),
+            bg = Color(0xFF050706), s1 = Color(0x13FFFFFF), s2 = Color(0x1CFFFFFF), s3 = Color(0x29FFFFFF),
+            s4 = Color(0x3BFFFFFF), sheet = Color(0xFF121715),
+            line = Color(0x1CFFFFFF), line2 = Color(0x38FFFFFF),
+            // fg3 lifted from 0x8F -> 0xB3 (~70% alpha) for legible metadata over cover-tinted backgrounds.
+            fg = Color(0xFFF5F8F6), fg2 = Color(0xD4F5F8F6), fg3 = Color(0xB3F5F8F6),
             acc = Color(0xFF9BE37F), onAcc = Color(0xFF0A1A08), dyn = Color(0xFF1D4F3A), controller = true,
         )
 
@@ -160,8 +237,15 @@ data class XdColors(
     /** Controller mode takes its accent from the cover: [dyn] behind, a readable [accent] on top. */
     fun withCover(dyn: Color, accent: Color): XdColors {
         var acc = accent
-        if (acc.luminance() < 0.3f) acc = lerp(acc, Color.White, 0.45f)
-        val on = if (acc.luminance() > 0.42f) Color(0xFF0B0F0D) else Color.White
+        if (acc.luminance() < 0.3f) acc = lerp(acc, Color.White, 0.48f)
+        val darkOn = Color(0xFF0B0F0D)
+        val lightOn = Color.White
+        var on = if (contrastRatio(darkOn, acc) >= contrastRatio(lightOn, acc)) darkOn else lightOn
+        // Ensure the accent/onAccent pair always meets WCAG AA (4.5:1) even for mid-tone covers.
+        if (contrastRatio(on, acc) < 4.5f) {
+            acc = if (on == darkOn) lerp(acc, Color.White, 0.25f) else lerp(acc, Color.Black, 0.25f)
+            on = if (contrastRatio(darkOn, acc) >= contrastRatio(lightOn, acc)) darkOn else lightOn
+        }
         return copy(dyn = dyn, acc = acc, onAcc = on)
     }
 
@@ -218,8 +302,9 @@ object XdFonts {
 }
 
 private fun xdStyle(family: FontFamily, size: TextUnit, weight: FontWeight, line: TextUnit = TextUnit.Unspecified,
-                    spacing: TextUnit = TextUnit.Unspecified) =
-    TextStyle(fontFamily = family, fontSize = size, fontWeight = weight, lineHeight = line, letterSpacing = spacing)
+                    spacing: TextUnit = TextUnit.Unspecified, features: String? = null) =
+    TextStyle(fontFamily = family, fontSize = size, fontWeight = weight, lineHeight = line, letterSpacing = spacing,
+        fontFeatureSettings = features)
 
 /**
  * The text styles the screens use, named after the prototype's classes. In the Xbox 360
@@ -234,27 +319,30 @@ object XdText {
         val bodySm = xdStyle(b, 13.sp, FontWeight.Normal, 18.sp)
         val note = xdStyle(b, 12.5.sp, FontWeight.Normal, 17.sp)
         val small = xdStyle(b, 12.sp, FontWeight.Normal, 16.sp)
+        val smallNum = xdStyle(b, 12.sp, FontWeight.Normal, 16.sp, features = "tnum")
         val tiny = xdStyle(b, 11.5.sp, FontWeight.Normal, 15.sp)
+        val tinyNum = xdStyle(b, 11.5.sp, FontWeight.Normal, 15.sp, features = "tnum")
+        val noteNum = xdStyle(b, 12.5.sp, FontWeight.Normal, 17.sp, features = "tnum")
         val label = xdStyle(b, 14.sp, FontWeight.SemiBold, 18.sp)
         val labelSm = xdStyle(b, 13.sp, FontWeight.SemiBold, 17.sp)
         val button = xdStyle(b, 13.5.sp, FontWeight.SemiBold, 16.sp)
         val chip = xdStyle(b, 12.5.sp, FontWeight.SemiBold, 15.sp)
         val eyebrow = xdStyle(b, 11.5.sp, FontWeight.Bold, 14.sp, if (metro) 0.04.em else 0.13.em)
         val cardHead = xdStyle(b, 11.5.sp, FontWeight.Bold, 14.sp, if (metro) 0.04.em else 0.1.em)
-        val railLabel = xdStyle(b, 10.sp, FontWeight.SemiBold, 12.sp)
+        val railLabel = xdStyle(b, 10.5.sp, FontWeight.SemiBold, 12.5.sp)
         val h1 = xdStyle(d, if (metro) 22.sp else 21.sp, title, if (metro) 27.sp else 22.sp)
         val h2 = xdStyle(d, if (metro) 23.sp else 22.sp, title, if (metro) 28.sp else 24.sp)
         val h2c = xdStyle(d, if (metro) 24.sp else 23.sp, title, if (metro) 29.sp else 25.sp)
         val hero = xdStyle(d, if (metro) 38.sp else 34.sp, big, if (metro) 44.sp else 35.sp)
         val heroSm = xdStyle(d, if (metro) 28.sp else 26.sp, big, if (metro) 33.sp else 27.sp)
         val sheetTitle = xdStyle(d, if (metro) 24.sp else 22.sp, title, if (metro) 29.sp else 24.sp)
-        val kpi = xdStyle(d, 24.sp, if (metro) FontWeight.SemiBold else FontWeight.Bold, if (metro) 29.sp else 25.sp)
+        val kpi = xdStyle(d, 24.sp, if (metro) FontWeight.SemiBold else FontWeight.Bold, if (metro) 29.sp else 25.sp, features = "tnum")
         val blade = xdStyle(d, 15.5.sp, FontWeight.SemiBold, if (metro) 19.sp else 16.sp, if (metro) 0.02.em else 0.06.em)
         /** A Metro page's name: big, light and lowercase ("system settings"). */
         val page = xdStyle(d, if (metro) 34.sp else 21.sp, big, if (metro) 40.sp else 22.sp)
-        val mono = xdStyle(XdFonts.mono, 11.5.sp, FontWeight.Medium, 15.sp)
-        val monoSm = xdStyle(XdFonts.mono, 10.5.sp, FontWeight.Medium, 13.sp)
-        val monoNum = xdStyle(XdFonts.mono, 11.sp, FontWeight.SemiBold, 13.sp)
+        val mono = xdStyle(XdFonts.mono, 11.5.sp, FontWeight.Medium, 15.sp, features = "tnum")
+        val monoSm = xdStyle(XdFonts.mono, 10.5.sp, FontWeight.Medium, 13.sp, features = "tnum")
+        val monoNum = xdStyle(XdFonts.mono, 11.sp, FontWeight.SemiBold, 13.sp, features = "tnum")
     }
 
     private val standard by lazy { Styles(XdFonts.body, XdFonts.display, metro = false) }
@@ -265,7 +353,10 @@ object XdText {
     val bodySm: TextStyle get() = on.bodySm
     val note: TextStyle get() = on.note
     val small: TextStyle get() = on.small
+    val smallNum: TextStyle get() = on.smallNum
     val tiny: TextStyle get() = on.tiny
+    val tinyNum: TextStyle get() = on.tinyNum
+    val noteNum: TextStyle get() = on.noteNum
     val label: TextStyle get() = on.label
     val labelSm: TextStyle get() = on.labelSm
     val button: TextStyle get() = on.button

@@ -5,6 +5,7 @@ package xendroid.compose.ui.ingame
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.pointer.pointerInput
@@ -73,11 +75,13 @@ import xendroid.compose.ui.design.Xd
 import xendroid.compose.ui.design.XdButton
 import xendroid.compose.ui.design.XdButtonKind
 import xendroid.compose.ui.design.XdButtonSize
+import xendroid.compose.ui.design.XdEmpty
 import xendroid.compose.ui.design.XdHint
 import xendroid.compose.ui.design.XdIconButton
 import xendroid.compose.ui.design.XdIcons
 import xendroid.compose.ui.design.XdSkin
 import xendroid.compose.ui.design.XdText
+import xendroid.compose.ui.design.verticalScrollFade
 import xendroid.compose.ui.panel.GuestPanelOption
 
 /**
@@ -121,11 +125,16 @@ fun SaveStatesOverlay(
         )
         return
     }
+    val scrimInteraction = remember { MutableInteractionSource() }
+    val panelInteraction = remember { MutableInteractionSource() }
     BoxWithConstraints(
         modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.65f))
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
+            .background(c.scrim)
+            .focusProperties { canFocus = false }
+            .clickable(interactionSource = scrimInteraction, indication = null) {
+                if (!state.isBusy && !state.isConfirming) onClose()
+            },
         contentAlignment = Alignment.Center,
     ) {
         val landscape = maxWidth >= maxHeight
@@ -161,7 +170,9 @@ fun SaveStatesOverlay(
             panelModifier
                 .clip(panelShape)
                 .background(c.solid(c.sheet))
-                .border(1.dp, c.line, panelShape),
+                .border(1.dp, c.panelBorder, panelShape)
+                .focusProperties { canFocus = false }
+                .clickable(interactionSource = panelInteraction, indication = null, onClick = {}),
         ) {
             Column(
                 Modifier
@@ -188,12 +199,15 @@ fun SaveStatesOverlay(
                 }
 
                 if (state.slots.isEmpty()) {
-                    Box(Modifier.weight(1f).fillMaxWidth())
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        XdEmpty(stringResource(R.string.xd_savestate_no_slots))
+                    }
                 } else {
                     Column(
                         Modifier
                             .weight(1f)
                             .fillMaxWidth()
+                            .verticalScrollFade(scrollState)
                             .verticalScroll(scrollState),
                         verticalArrangement = Arrangement.spacedBy(if (short) 8.dp else 10.dp),
                     ) {
@@ -306,7 +320,7 @@ private fun SaveStatesHeader(
             contentDescription = stringResource(R.string.xd_close),
             onClick = onClose,
             enabled = !state.isBusy,
-            size = if (short) 34.dp else 38.dp,
+            size = if (short) 38.dp else 40.dp,
         )
     }
 }
@@ -486,7 +500,7 @@ private fun SaveStateSlotCard(
             }
             Text(
                 text = footer,
-                style = XdText.tiny,
+                style = XdText.tinyNum,
                 color = if (selected) c.fg else c.fg2,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -655,11 +669,14 @@ private fun SaveStateConfirmOverlay(
 ) {
     val c = Xd.colors
     val cardShape = RoundedCornerShape(16.dp)
+    val scrimInteraction = remember { MutableInteractionSource() }
+    val cardInteraction = remember { MutableInteractionSource() }
     Box(
         Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.68f))
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
+            .focusProperties { canFocus = false }
+            .clickable(interactionSource = scrimInteraction, indication = null, onClick = onCancel),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -668,7 +685,9 @@ private fun SaveStateConfirmOverlay(
                 .fillMaxWidth(0.88f)
                 .clip(cardShape)
                 .background(c.solid(c.sheet))
-                .border(1.dp, c.line2, cardShape)
+                .border(1.dp, c.panelBorder, cardShape)
+                .focusProperties { canFocus = false }
+                .clickable(interactionSource = cardInteraction, indication = null, onClick = {})
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
