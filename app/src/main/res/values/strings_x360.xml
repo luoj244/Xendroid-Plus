@@ -64,7 +64,6 @@
     <string name="x360_play">play</string>
     <string name="x360_details">details</string>
     <string name="x360_legend_guide">guide</string>
-    <string name="x360_legend_start">start</string>
     <string name="x360_select">select</string>
     <string name="x360_pin">pin</string>
     <string name="x360_unpin">unpin</string>
@@ -257,6 +256,7 @@
     <string name="x360_avatar_remove_sub">Back to the plain figure</string>
     <string name="x360_avatar_removed">Avatar removed</string>
     <string name="x360_avatar_profile_title">3D avatar (Xbox 360 Experience)</string>
+    <string name="x360_avatar_line">3D avatar</string>
     <string name="x360_avatar_profile_none">%1$s has a plain figure on the dashboard. Import an avatar file (.glb) to give them their own.</string>
     <string name="x360_avatar_profile_has">%1$s has their own avatar on the dashboard.</string>
     <string name="x360_avatar_ask_title">No avatar yet</string>

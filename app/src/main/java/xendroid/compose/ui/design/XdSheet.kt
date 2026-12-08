@@ -22,9 +22,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -58,18 +60,25 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import xendroid.compose.ui.x360.X360Colors
+import xendroid.compose.ui.x360.x360Style
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/** The height of a page's body (between its band and its foot bar), for lines that share it out; zero until it is measured. */
+val LocalPageBody = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
 /**
  * The app's modal sheet: from the bottom in portrait, centred in landscape, on a dark scrim.
@@ -89,6 +98,18 @@ fun XdSheet(
      * only close it or lead away), where the focus has no controls to step through on the way.
      */
     scrollKeys: Boolean = false,
+    /** A picture at the head, before the title (the Xbox 360 Experience's profile menu has the player's). */
+    lead: (@Composable () -> Unit)? = null,
+    /** In the Xbox 360 Experience: the title on the charcoal band as well, with no picture (a page the profile menu leads to). */
+    band: Boolean = false,
+    /**
+     * In the Xbox 360 Experience, a sheet with a [lead] or a [band] is a page over the whole screen (the head on its band at the
+     * top, under the status bar; the content scrolling if it must; [actions] on a bar along the foot, always in view). [page]
+     * makes one of a sheet that has neither.
+     */
+    page: Boolean = false,
+    /** The space between the page's content blocks. */
+    pageGap: Dp = 14.dp,
     actions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -101,7 +122,7 @@ fun XdSheet(
     ) {
         // The Xbox 360 Experience: every sheet in the panels' light tokens, wherever it opens
         // from (the dark dashboard, a settings panel's white list or its grey side).
-        XdMetroPanelColors { XdSheetBody(onDismiss, title, modifier, subtitle, wide, dismissible, closeButton, scrollKeys, actions, content) }
+        XdMetroPanelColors { XdSheetBody(onDismiss, title, modifier, subtitle, wide, dismissible, closeButton, scrollKeys, lead, band, page, pageGap, actions, content) }
     }
 }
 
@@ -116,9 +137,16 @@ private fun XdSheetBody(
     dismissible: Boolean,
     closeButton: Boolean,
     scrollKeys: Boolean,
+    lead: (@Composable () -> Unit)?,
+    band: Boolean,
+    page: Boolean,
+    pageGap: Dp,
     actions: (@Composable RowScope.() -> Unit)?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // The head on a band (the picture, if it has one, then the title) in the Xbox 360 Experience; elsewhere a plain title.
+    val banded = XdSkin.x360 && (lead != null || band || page)
+    val paged = banded
     (LocalView.current.parent as? DialogWindowProvider)?.window?.setDimAmount(0f)
     XdDialogEdgeToEdge()
     val c = Xd.colors
@@ -153,22 +181,13 @@ private fun XdSheetBody(
         // messages were, the sheet's content in the middle of it.
         val metro = XdSkin.x360
         val sheetColor = c.solid(c.sheet)
-        Column(
-            modifier
-                .align(if (landscape || metro) Alignment.Center else Alignment.BottomCenter)
-                .then(if (landscape && !metro) Modifier.padding(horizontal = 24.dp) else Modifier)
-                .widthIn(max = maxW)
-                .fillMaxWidth()
-                .heightIn(max = maxHeight * if (landscape || metro) 0.92f else 0.9f)
-                .then(if (metro) Modifier.drawBehind {
-                    // The band runs past the sheet to both edges of the screen.
-                    val reach = 4000f
-                    drawRect(sheetColor, topLeft = Offset(-reach, 0f), size = Size(size.width + 2 * reach, size.height))
-                } else Modifier)
-                .clip(shape)
-                .background(c.solid(c.sheet))
-                .then(if (metro) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.06f), shape))
-                .tapOnly {}
+        // With a head picture (the profile's menu) the head sits on a charcoal band that runs across the whole screen, as the
+        // dashboard's header is dark, with a rule of its green along the foot: the band's bottom, in px from the top of the
+        // sheet (0 until the head is measured).
+        val density = LocalDensity.current
+        var headBand by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        // The focus and the keys, for the sheet's box as for a page.
+        val navKeys = Modifier
                 .onFocusChanged { inside.set(it.hasFocus); hasFocus = it.hasFocus }
                 // Up and down move the focus from one control to the next; where there is none to move to (a page of
                 // text above or below the buttons) they scroll the sheet instead, so what is out of sight can be
@@ -187,25 +206,91 @@ private fun XdSheetBody(
                     if (can) scrollStep()
                     can
                 }
+        if (paged) {
+            // A page of the Xbox 360 Experience: the whole screen, the head on its charcoal band at the top (the band runs under the
+            // status bar), the body scrolling between it and the bar along the foot that holds the buttons.
+            val side = maxOf(20.dp, (maxWidth - 760.dp) / 2 + 20.dp)
+            var bodyHeight by androidx.compose.runtime.remember { mutableStateOf(0.dp) }
+            Column(modifier.fillMaxSize().background(sheetColor).tapOnly {}.then(navKeys).imePadding()) {
+                Row(
+                    Modifier.fillMaxWidth().background(Color(0xFF2E3231)).statusBarsPadding()
+                        .padding(horizontal = side, vertical = 12.dp).heightIn(min = 60.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    lead?.invoke()
+                    Column(Modifier.weight(1f)) {
+                        Text(title.orEmpty(), style = x360Style(27.dp, androidx.compose.ui.text.font.FontWeight.Light), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (subtitle != null) Text(subtitle, style = x360Style(14.dp), color = Color.White.copy(alpha = 0.72f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (closeButton && dismissible && !c.controller) {
+                        XdIconButton(XdIcons.x, null, onDismiss, Modifier.focusProperties { canFocus = false }, tint = Color.White)
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(3.dp).background(X360Colors.green))
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().onSizeChanged { bodyHeight = with(density) { it.height.toDp() } }
+                        .verticalScroll(scroll).padding(horizontal = side, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(pageGap),
+                ) { androidx.compose.runtime.CompositionLocalProvider(LocalPageBody provides bodyHeight) { content() } }
+                if (actions != null) Row(
+                    Modifier.fillMaxWidth().background(Color(0xFFD5D9D8)).navigationBarsPadding().padding(horizontal = side, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically,
+                    content = actions,
+                )
+            }
+            return@BoxWithConstraints
+        }
+        Column(
+            modifier
+                .align(if (landscape || metro) Alignment.Center else Alignment.BottomCenter)
+                .then(if (landscape && !metro) Modifier.padding(horizontal = 24.dp) else Modifier)
+                .widthIn(max = maxW)
+                .fillMaxWidth()
+                .heightIn(max = maxHeight * if (landscape || metro) 0.92f else 0.9f)
+                .then(if (metro) Modifier.drawBehind {
+                    // The band runs past the sheet to both edges of the screen.
+                    val reach = 4000f
+                    drawRect(sheetColor, topLeft = Offset(-reach, 0f), size = Size(size.width + 2 * reach, size.height))
+                    if (headBand > 0f) {
+                        // The band goes up with the page if it is scrolled, with the green rule along its foot.
+                        val top = -scroll.value.toFloat()
+                        drawRect(Color(0xFF2E3231), topLeft = Offset(-reach, top), size = Size(size.width + 2 * reach, headBand))
+                        drawRect(X360Colors.green, topLeft = Offset(-reach, top + headBand - 3.dp.toPx()), size = Size(size.width + 2 * reach, 3.dp.toPx()))
+                    }
+                } else Modifier)
+                .clip(shape)
+                // (In the Xbox 360 Experience the band above has painted it already, and the green band on it.)
+                .then(if (metro) Modifier else Modifier.background(c.solid(c.sheet)))
+                .then(if (metro) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.06f), shape))
+                .tapOnly {}
+                .then(navKeys)
                 // By touch nothing takes the focus as the sheet opens (the screen is in touch
                 // mode, where Android gives no first focus), so no text field raises the
                 // keyboard; a controller, out of touch mode, can always move in.
                 .then(if (landscape || metro) Modifier else Modifier.navigationBarsPadding())
                 .imePadding()
                 .verticalScroll(scroll)
-                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp),
+                .padding(start = 20.dp, end = 20.dp, top = if (banded) 12.dp else 16.dp, bottom = if (banded) 12.dp else 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (title != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(title, style = XdText.sheetTitle, color = c.fg, modifier = Modifier.weight(1f))
+                Row(
+                    (if (!banded) Modifier else Modifier.heightIn(min = 60.dp).onSizeChanged { headBand = with(density) { 26.dp.toPx() } + it.height }),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (banded) 18.dp else 10.dp),
+                ) {
+                    lead?.invoke()
+                    if (!banded) Text(title, style = XdText.sheetTitle, color = c.fg, modifier = Modifier.weight(1f))
+                    else Column(Modifier.weight(1f)) {
+                        Text(title, style = x360Style(27.dp, androidx.compose.ui.text.font.FontWeight.Light), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (subtitle != null) Text(subtitle, style = x360Style(14.dp), color = Color.White.copy(alpha = 0.72f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                     // With a controller, B closes: the X would only be the first stop of the focus
                     // (nearest the top, it took a controller's first press in the touch layout too).
                     if (closeButton && dismissible && !c.controller) {
-                        XdIconButton(XdIcons.x, null, onDismiss, Modifier.focusProperties { canFocus = false })
+                        XdIconButton(XdIcons.x, null, onDismiss, Modifier.focusProperties { canFocus = false }, tint = if (banded) Color.White else null)
                     }
                 }
-                if (subtitle != null) Text(subtitle, style = XdText.note, color = c.fg3, modifier = Modifier.padding(top = 0.dp))
+                if (!banded && subtitle != null) Text(subtitle, style = XdText.note, color = c.fg3, modifier = Modifier.padding(top = 0.dp))
             }
             content()
             if (actions != null) {
@@ -316,7 +401,10 @@ private fun SheetOptionLayout(text: @Composable () -> Unit, control: (@Composabl
     }
 }
 
-/** A menu line inside a sheet: icon, text and an optional explanation under it. */
+/**
+ * A menu line inside a sheet: icon, text and an optional explanation under it. In the Xbox 360 Experience it is a line of
+ * the dashboard's lists: ink on the light panel with a hairline under it, white on the green where the focus is.
+ */
 @Composable
 fun XdMenuItem(
     text: String,
@@ -326,15 +414,52 @@ fun XdMenuItem(
     subtitle: String? = null,
     enabled: Boolean = true,
     tint: Color? = null,
+    /** In the Xbox 360 Experience: the explanation on the same line, at the right (as the Guide's lines have theirs), not under the text. */
+    detailInline: Boolean = false,
+    /** A picture in place of the icon (a game's cover). */
+    lead: (@Composable () -> Unit)? = null,
+    /** In the Xbox 360 Experience: the line's least height, where a page shares its height out between its lines. */
+    minHeight: Dp? = null,
 ) {
     val c = Xd.colors
+    if (XdSkin.x360) {
+        var focused by androidx.compose.runtime.remember { mutableStateOf(false) }
+        val lit = focused && enabled
+        Row(
+            modifier.fillMaxWidth().heightIn(min = minHeight ?: if (subtitle != null && !detailInline) 68.dp else if (detailInline) 46.dp else 56.dp)
+                .onFocusChanged { focused = it.isFocused || it.hasFocus }.focusMoveSound()
+                .background(if (lit) X360Colors.green else Color.Transparent)
+                .then(if (lit) Modifier else Modifier.drawBehind {
+                    drawLine(Color(0x24000000), Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1f)
+                })
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .padding(horizontal = 18.dp, vertical = if (detailInline) 6.dp else 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            if (lead != null) lead() else if (icon != null) Icon(icon, null, Modifier.size(26.dp), tint = if (lit) Color.White else tint ?: if (enabled) Color(0xFF4A4F4D) else c.fg3)
+            val labelColor = if (lit) Color.White else tint ?: if (enabled) c.fg else c.fg3
+            val labelStyle = x360Style(if (detailInline) 20.dp else 21.dp, if (lit) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal)
+            val detailColor = if (lit) Color.White.copy(alpha = 0.9f) else c.fg3
+            if (detailInline) Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(text, style = labelStyle, color = labelColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle != null) Text(
+                    subtitle, style = x360Style(14.dp), color = detailColor, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f),
+                )
+            } else Column(Modifier.weight(1f)) {
+                Text(text, style = labelStyle, color = labelColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle != null) Text(subtitle, style = x360Style(14.dp), color = detailColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        return
+    }
     val shape = xdRound(12.dp)
     Row(
         modifier.fillMaxWidth().focusRing(shape).clip(shape).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (icon != null) Icon(icon, null, Modifier.size(19.dp), tint = tint ?: if (enabled) c.fg2 else c.fg3)
+        if (lead != null) lead() else if (icon != null) Icon(icon, null, Modifier.size(19.dp), tint = tint ?: if (enabled) c.fg2 else c.fg3)
         Column(Modifier.weight(1f)) {
             Text(text, style = XdText.label, color = tint ?: if (enabled) c.fg else c.fg3)
             if (subtitle != null) Text(subtitle, style = XdText.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = c.fg3)

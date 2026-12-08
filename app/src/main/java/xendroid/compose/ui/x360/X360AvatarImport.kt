@@ -1,5 +1,6 @@
 package xendroid.compose.ui.x360
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -110,6 +111,7 @@ internal fun X360AvatarAskSheet(
         onDismiss = onDismiss,
         title = stringResource(R.string.x360_avatar_ask_title),
         dismissible = !importer.busy,
+        band = true,
     ) {
         Text(stringResource(R.string.x360_avatar_ask_text, name), style = XdText.body, color = Xd.colors.fg2)
         problem?.let { XdNote(stringResource(it), tone = NoteTone.ERROR) }
@@ -134,11 +136,11 @@ internal fun X360AvatarAskSheet(
 
 /**
  * In a profile's edit page: its 3D avatar for the Xbox 360 Experience: import a file for it (or replace or remove the
- * one it has), and how to get a file.
+ * one it has), and how to get a file. [compact] is for a line of a form that names it itself: just the buttons (the button says whether it has one).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun X360ProfileAvatarOption(xuid: String, name: String) {
+fun X360ProfileAvatarOption(xuid: String, name: String, compact: Boolean = false) {
     val context = LocalContext.current
     val toast = LocalXdToast.current
     val revision = X360Custom.revision
@@ -147,8 +149,9 @@ fun X360ProfileAvatarOption(xuid: String, name: String) {
     val importer = rememberX360AvatarImporter { _, result -> toast.show(context.getString(result.message())) }
     val who = name.ifBlank { stringResource(R.string.x360_player) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(R.string.x360_avatar_profile_title), style = XdText.labelSm, color = Xd.colors.fg2)
-        Text(
+        if (!compact) Text(stringResource(R.string.x360_avatar_profile_title), style = XdText.labelSm, color = Xd.colors.fg2)
+        // (Compact: the button says it, Replace or Import, and Remove is there only if there is one.)
+        if (!compact) Text(
             stringResource(if (custom) R.string.x360_avatar_profile_has else R.string.x360_avatar_profile_none, who),
             style = XdText.body, color = Xd.colors.fg2,
         )
@@ -167,6 +170,29 @@ fun X360ProfileAvatarOption(xuid: String, name: String) {
             }, kind = XdButtonKind.GHOST, size = XdButtonSize.SM, icon = XdIcons.x, enabled = !importer.busy)
             XdButton(stringResource(R.string.x360_howto_button), { howTo = true }, kind = XdButtonKind.GHOST, size = XdButtonSize.SM, icon = XdIcons.info)
         }
+    }
+    if (howTo) X360AvatarHowToSheet { howTo = false }
+}
+
+/**
+ * In the edit page of a profile that is not made yet: it has no id to keep an avatar under, so the file is chosen here
+ * ([chosen]) and goes in with the profile, when it is made. Remove only forgets the choice.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun X360NewProfileAvatarOption(chosen: Uri?, onChosen: (Uri?) -> Unit) {
+    var howTo by remember { mutableStateOf(false) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) onChosen(uri) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        XdButton(
+            stringResource(if (chosen != null) R.string.x360_avatar_replace else R.string.x360_avatar_import),
+            { pick.launch(arrayOf("*/*")) }, kind = XdButtonKind.PRIMARY, size = XdButtonSize.SM, icon = XdIcons.image,
+        )
+        if (chosen != null) XdButton(
+            stringResource(R.string.x360_avatar_remove), { onChosen(null) },
+            kind = XdButtonKind.GHOST, size = XdButtonSize.SM, icon = XdIcons.x,
+        )
+        XdButton(stringResource(R.string.x360_howto_button), { howTo = true }, kind = XdButtonKind.GHOST, size = XdButtonSize.SM, icon = XdIcons.info)
     }
     if (howTo) X360AvatarHowToSheet { howTo = false }
 }

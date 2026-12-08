@@ -64,7 +64,6 @@
     <string name="x360_play">jogar</string>
     <string name="x360_details">detalhes</string>
     <string name="x360_legend_guide">guia</string>
-    <string name="x360_legend_start">start</string>
     <string name="x360_select">selecionar</string>
     <string name="x360_pin">fixar</string>
     <string name="x360_unpin">desafixar</string>
@@ -257,6 +256,7 @@
     <string name="x360_avatar_remove_sub">Voltar à figura simples</string>
     <string name="x360_avatar_removed">Avatar removido</string>
     <string name="x360_avatar_profile_title">Avatar 3D (Experiência Xbox 360)</string>
+    <string name="x360_avatar_line">Avatar 3D</string>
     <string name="x360_avatar_profile_none">%1$s usa uma figura simples no painel. Importe um arquivo de avatar (.glb) para dar a esse perfil um avatar próprio.</string>
     <string name="x360_avatar_profile_has">%1$s tem um avatar próprio no painel.</string>
     <string name="x360_avatar_ask_title">Ainda sem avatar</string>

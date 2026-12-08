@@ -174,7 +174,7 @@ Windows; they are written anew for Android, with none of DashX360's code or artw
 
 - **The Guide**: the device's **Back** key, the one that opens the menu in a game (or the Xbox / Home
   button where the pad sends it, or Select + Start together, or a tap on the player in the top right,
-  or on **Back** in the legend along the foot of the dashboard) opens a panel over the dimmed dashboard: the player at its head,
+  or on **guide** in the legend along the foot of the dashboard) opens a panel over the dimmed dashboard: the player at its head,
   and three tabs. **games & apps** lists your last five games (A plays), then my games & apps, my
   pins and home; **profile** has who plays, phone as controller, controller test, controls and
   touch controls; **settings** has system, preferences, sounds on/off, standard interface and turn
@@ -186,8 +186,9 @@ Windows; they are written anew for Android, with none of DashX360's code or artw
   where it asks to press again before leaving (a screen opened over the dashboard still takes Back as back).
   Select is bound to nothing in the experience: Android turns a Select no screen takes into a Back press from the pad, and the app
   drops that one (it used to open the Guide on the dashboard, and in Settings it went back to the list of sections). B goes back.
-  The chord is Select held, then Start. Select alone does nothing on the dashboard; Start alone opens the Start menu (below, and
-  the legend's **Start**). The dashboard takes both itself, because Android turns a gamepad button nobody handled into a confirm press
+  The chord is Select held, then Start. Select alone does nothing on the dashboard; Start alone opens the Start menu (below). The
+  dashboard's legend shows only A select, X details and the guide: B and Start are left off to keep it uncluttered, and still work.
+  The dashboard takes both itself, because Android turns a gamepad button nobody handled into a confirm press
   (which launched the game under the cursor when Start was pressed).
 - **Button hints**: the Back and Start buttons in a hint bar are flat charcoal pills. Back, the Guide's button, carries a
   return arrow (an arrowhead pointing left on a shaft that turns back on itself); Start a filled white arrow pointing right. Both are drawn in code; the
@@ -219,9 +220,10 @@ Windows; they are written anew for Android, with none of DashX360's code or artw
 - **Avatar** (Settings → Interface): a 3D avatar for the profile signed in, on the social page and in the profile
   picker, in place of the plain figure. **Each profile has its own** (kept under its id, in `x360-custom/avatars/`):
   signing in as another shows that profile's avatar, or the plain figure, never the last one's. A profile gets its
-  avatar from **Import avatar** on its own **Edit profile** page (and in its menu, with a controller), from this row
+  avatar from **Import avatar** on its own **Edit profile** page (the *3D avatar* line; on **Create profile**, where the profile has
+  no id yet, the file is chosen there and goes in when the profile is made), from this row
   (for the profile signed in), or when the sign-in page asks for one. **Replace avatar** swaps it for another file and
-  **Remove avatar** (in the same three places, and in the profile's menu once it has one) deletes the app's copy and
+  **Remove avatar** (in the same three places) deletes the app's copy and
   puts the plain figure back; the file it was made from is not touched, so it can be imported again. An avatar chosen before profiles had their own goes to the profile that was signed in when it was
   first looked for. Make it at [360sona.com](https://360sona.com) (a fan-made rebuild of the console's avatar editor by Ezra Kruger;
   not affiliated with this project or with Microsoft), export it as a **.glb** with the skeleton (Bones), Textures and
@@ -252,6 +254,16 @@ Windows; they are written anew for Android, with none of DashX360's code or artw
   entrance is never skipped, however quickly they come to the page. A player who goes on to another channel before the visitor has come on does not get the visit later: the avatar is the one on the social page by then. The visit and the entrance are made once per sign-in: a settings screen or a game opened from the dashboard and closed again brings it back as it was, with nobody waving and the figure already standing, until a different profile is signed in (or the experience is turned off and on). A file without an exit
   keeps its visitor on the home page. Any rigged glTF binary works the same way, so the feature does not
   depend on that site. Only a file the player chose is ever used; nothing is bundled.
+- **Profile picture from the gamerpic archive** (Profiles, on a profile's create or edit page: **Browse gamerpics online**,
+  next to **Pick avatar**): choose the profile's picture from the Xbox 360 gamerpic archive at
+  [xboxgamer.pics](https://xboxgamer.pics) (a fan-run archive, not affiliated with this project or with Microsoft).
+  **Most popular** shows the hundred most liked; **By game** lists every game in the archive, with a search, and opens a
+  game's own gamerpics. A tap (or A) fetches the picture and uses it as if it had been picked from the device's own
+  pictures: the profile cuts its 64 and 32 pixel tiles from it as for any picture, and B goes from a game's pictures back
+  to the games. The gamerpics belong to Microsoft and the game publishers, so none is bundled or kept in this repository:
+  each is fetched when it is picked, over the archive's own JSON feeds (`/api/popular` and `/api/titles?page=N`, with the
+  app's User-Agent), and kept in the app's cache only. Nothing is asked of the site until the browser is opened, and the
+  list of games (about 3.5 MB over 95 pages, read one page at a time with a pause between) is kept for a week.
 - **Backup** (Settings → Interface): **Export** saves the startup video, sounds, tile pictures and
   names, background, avatar and the experience's settings (not whether it is on) to one .zip; **Import**
   brings a backup back, replacing what is there.
@@ -310,6 +322,19 @@ The rest of the app follows the experience through its design system (`XdSkin` i
   key reads as fully pulled.
 - **Dialogs** as a light band across the whole screen, dark words on it, the same wherever they
   open from (the dashboard or a settings panel), and the button legend in lowercase.
+- **Menus in a sheet** (a profile's options, and the like) are lines of the dashboard's lists: ink on the light band with a hairline
+  under each, and the one the focus is on filled with the green, its words and glyph white. A profile's menu and the pages that
+  open from it are pages over the whole screen: a charcoal band across the head (under the status bar) with a rule of the green along
+  its foot, the player's square picture (gamerpics are square throughout the experience) framed in white and the name in white
+  beside it, the content below it (scrolling only if it must) and, where there are buttons, a slim grey bar along the foot with
+  them, always in view. The menu's lines share the page's height between them, each with its explanation at the right, so the
+  whole menu shows at once on a handheld's screen without scrolling (a longer list scrolls), with, for a controller, the A / B
+  legend on the bar along its foot. The pages that open from
+  the menu (a profile's saves, the question before a profile goes to the trash, the gamerpic archive, the avatar question at
+  sign-in) are the same page, with the title alone where there is no picture to put in the band, and the saves are lines of the
+  same list, each game's cover at its left. Backing out of any of them (B, or the close button) goes back to the profile's menu, which
+  stays open under the page. The edit page is a list of lines (the name of each setting at the left, what sets it
+  at the right: gamertag, gamerpic, language, region, 3D avatar).
 
 The experience is turned off from the dashboard (settings channel → standard interface) or, with a
 controller, from the Start menu.
@@ -330,7 +355,9 @@ The dashboard hides the system bars while it is on screen, as a console has none
 
 ## Not included
 
-No Microsoft logos, artwork, avatars, boot animation or fonts. The sounds are synthesized
+No Microsoft logos, artwork, avatars, boot animation or fonts are bundled. (The one thing fetched is a gamerpic the
+player picks while choosing a profile's picture, from the xboxgamer.pics archive, above; it is not part of the app or
+this repository.) The sounds are synthesized
 in code (`X360Synth`, rendered once into the app's cache), except those that are recordings kept
 in `res/raw` as the project owner chose: moving (which the channel names share), moving in settings,
 select (which opening, closing and pinning share), back (which unpinning shares), launch, changing

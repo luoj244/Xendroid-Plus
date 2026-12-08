@@ -519,7 +519,6 @@ fun X360Dashboard(viewModel: GameLibraryViewModel, compressVm: GameCompressViewM
                             onChannel = goTo,
                             onHeaderFocused = { headerFocused = it },
                             onProfile = { openGuide() },
-                            onStart = { openStartMenu() },
                             onCustomize = { spec ->
                                 if (spec.look is X360Look.Action) { sound(X360Sound.OPEN); customizing = spec }
                             },
@@ -682,7 +681,6 @@ private fun X360Channels(
     onChannel: (Int) -> Unit,
     onHeaderFocused: (Boolean) -> Unit,
     onProfile: () -> Unit,
-    onStart: () -> Unit,
     /** X or a long press on a tile without details: its own picture and name. */
     onCustomize: (X360TileSpec) -> Unit,
 ) {
@@ -903,12 +901,11 @@ private fun X360Channels(
             m, profileName, profileLine, onClick = onProfile, picture = profilePicture,
             modifier = Modifier.align(Alignment.TopEnd).padding(end = m.canvasX + m.margin, top = m.canvasY + m.profileTop),
         )
-        // The pad's buttons along the foot, under the grid: A select, B back, X details, and Back
-        // for the Guide. Each works as a tap too (B as the system's back, so home keeps "press again to leave").
+        // The pad's buttons along the foot, under the grid: A select, X details, and Back for the Guide. Each works as a tap
+        // too. B (back, with "press again to leave" on home) and Start (the Start menu) are left off the bar to keep it
+        // uncluttered; their keys still work, handled above.
         val swap = LocalSwapConfirm.current
-        val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
         val onSelect: () -> Unit = { select() }
-        val onBack: () -> Unit = { backDispatcher?.onBackPressed() }
         val onDetails: () -> Unit = { details() }
         // The Guide shows its own hints over this one, so this fades out while it is up (and takes no taps), and fades back as the
         // Guide slides away. The state is read in a flow and in the draw step, so none of it recomposes the channels.
@@ -924,10 +921,8 @@ private fun X360Channels(
             m,
             listOf(
                 Triple(if (swap) "B" else "A", stringResource(R.string.x360_select), live(onSelect)),
-                Triple(if (swap) "A" else "B", stringResource(R.string.x360_back), live(onBack)),
                 Triple("X", stringResource(R.string.x360_details), live(onDetails)),
                 Triple("Back", stringResource(R.string.x360_legend_guide), live(onProfile)),
-                Triple("Start", stringResource(R.string.x360_legend_start), live(onStart)),
             ),
             modifier = Modifier.zIndex(2f).graphicsLayer {
                 val f = legendFade.value
