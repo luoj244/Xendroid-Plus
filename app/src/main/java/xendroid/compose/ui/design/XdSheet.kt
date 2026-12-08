@@ -72,6 +72,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import xendroid.compose.ui.x360.LocalX360Sound
+import xendroid.compose.ui.x360.X360Sound
 import xendroid.compose.ui.x360.X360Colors
 import xendroid.compose.ui.x360.x360Style
 import kotlinx.coroutines.delay
@@ -113,8 +115,12 @@ fun XdSheet(
     actions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // The Xbox 360 Experience's pages go back with the console's back sound (B, the Back key, the X); silent elsewhere.
+    val backSound = LocalX360Sound.current
+    val isPage = XdSkin.x360 && (lead != null || band || page)
+    val close: () -> Unit = { if (isPage) backSound(X360Sound.BACK); onDismiss() }
     Dialog(
-        onDismissRequest = { if (dismissible) onDismiss() },
+        onDismissRequest = { if (dismissible) close() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
             dismissOnBackPress = dismissible, dismissOnClickOutside = dismissible,
@@ -122,7 +128,7 @@ fun XdSheet(
     ) {
         // The Xbox 360 Experience: every sheet in the panels' light tokens, wherever it opens
         // from (the dark dashboard, a settings panel's white list or its grey side).
-        XdMetroPanelColors { XdSheetBody(onDismiss, title, modifier, subtitle, wide, dismissible, closeButton, scrollKeys, lead, band, page, pageGap, actions, content) }
+        XdMetroPanelColors { XdSheetBody(close, title, modifier, subtitle, wide, dismissible, closeButton, scrollKeys, lead, band, page, pageGap, actions, content) }
     }
 }
 

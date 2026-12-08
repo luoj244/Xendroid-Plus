@@ -23,6 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import xendroid.compose.R
+import xendroid.compose.ui.design.LocalSelectSound
 import xendroid.compose.ui.design.LocalXdToast
 import xendroid.compose.ui.design.NoteTone
 import xendroid.compose.ui.design.Xd
@@ -147,6 +148,7 @@ fun X360ProfileAvatarOption(xuid: String, name: String, compact: Boolean = false
     val custom = remember(revision, xuid) { X360Custom.avatar(context, xuid) != null }
     var howTo by remember { mutableStateOf(false) }
     val importer = rememberX360AvatarImporter { _, result -> toast.show(context.getString(result.message())) }
+    val select = LocalSelectSound.current
     val who = name.ifBlank { stringResource(R.string.x360_player) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (!compact) Text(stringResource(R.string.x360_avatar_profile_title), style = XdText.labelSm, color = Xd.colors.fg2)
@@ -162,13 +164,14 @@ fun X360ProfileAvatarOption(xuid: String, name: String, compact: Boolean = false
                     custom -> R.string.x360_avatar_replace
                     else -> R.string.x360_avatar_import
                 }),
-                { importer.launch(xuid) }, kind = XdButtonKind.PRIMARY, size = XdButtonSize.SM, icon = XdIcons.image, enabled = !importer.busy,
+                { select?.invoke(); importer.launch(xuid) }, kind = XdButtonKind.PRIMARY, size = XdButtonSize.SM, icon = XdIcons.image, enabled = !importer.busy,
             )
             if (custom) XdButton(stringResource(R.string.x360_avatar_remove), {
+                select?.invoke()
                 X360Custom.clearAvatar(context, xuid)
                 toast.show(context.getString(R.string.x360_avatar_removed))
             }, kind = XdButtonKind.GHOST, size = XdButtonSize.SM, icon = XdIcons.x, enabled = !importer.busy)
-            XdButton(stringResource(R.string.x360_howto_button), { howTo = true }, kind = XdButtonKind.GHOST, size = XdButtonSize.SM, icon = XdIcons.info)
+            XdButton(stringResource(R.string.x360_howto_button), { select?.invoke(); howTo = true }, kind = XdButtonKind.GHOST, size = XdButtonSize.SM, icon = XdIcons.info)
         }
     }
     if (howTo) X360AvatarHowToSheet { howTo = false }
@@ -182,17 +185,18 @@ fun X360ProfileAvatarOption(xuid: String, name: String, compact: Boolean = false
 @Composable
 fun X360NewProfileAvatarOption(chosen: Uri?, onChosen: (Uri?) -> Unit) {
     var howTo by remember { mutableStateOf(false) }
+    val select = LocalSelectSound.current
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) onChosen(uri) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         XdButton(
             stringResource(if (chosen != null) R.string.x360_avatar_replace else R.string.x360_avatar_import),
-            { pick.launch(arrayOf("*/*")) }, kind = XdButtonKind.PRIMARY, size = XdButtonSize.SM, icon = XdIcons.image,
+            { select?.invoke(); pick.launch(arrayOf("*/*")) }, kind = XdButtonKind.PRIMARY, size = XdButtonSize.SM, icon = XdIcons.image,
         )
         if (chosen != null) XdButton(
-            stringResource(R.string.x360_avatar_remove), { onChosen(null) },
+            stringResource(R.string.x360_avatar_remove), { select?.invoke(); onChosen(null) },
             kind = XdButtonKind.GHOST, size = XdButtonSize.SM, icon = XdIcons.x,
         )
-        XdButton(stringResource(R.string.x360_howto_button), { howTo = true }, kind = XdButtonKind.GHOST, size = XdButtonSize.SM, icon = XdIcons.info)
+        XdButton(stringResource(R.string.x360_howto_button), { select?.invoke(); howTo = true }, kind = XdButtonKind.GHOST, size = XdButtonSize.SM, icon = XdIcons.info)
     }
     if (howTo) X360AvatarHowToSheet { howTo = false }
 }

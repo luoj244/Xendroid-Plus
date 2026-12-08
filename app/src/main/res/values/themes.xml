@@ -8,5 +8,8 @@
     <!-- SP1-C emulator host: fullscreen, no chrome (legacy used
          Theme.NoTitleBar.Fullscreen). The Vulkan surface owns the whole screen. -->
     <style name="Theme.xendroidEmu"
-        parent="android:Theme.Material.NoActionBar.Fullscreen" />
+        parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <!-- Black until the first page draws (the game's process is starting): no grey flash between the library and the loading page. -->
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
 </resources>

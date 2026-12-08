@@ -102,12 +102,12 @@ internal class X360SoundPlayer(private val context: Context) {
 
     companion object {
         /** Bump when [X360Synth] or a recording changes a sound, so the cached WAVs are made again. */
-        private const val VERSION = "v12"
+        private const val VERSION = "v13"
 
         /**
          * The sounds that are recordings (res/raw): moving (also onto the channel names), moving in settings, select
          * (also opening and pinning), back (also closing and unpinning), launch, changing channel left and right, signing in,
-         * and news (the achievement). The others are rendered by [X360Synth].
+         * news (the achievement) and typing on the on-screen keyboard. The others are rendered by [X360Synth].
          */
         private fun recordingOf(sound: X360Sound): Int? = when (sound) {
             X360Sound.MOVE, X360Sound.HEADER -> R.raw.x360_move
@@ -119,6 +119,7 @@ internal class X360SoundPlayer(private val context: Context) {
             X360Sound.LOGIN -> R.raw.x360_login
             X360Sound.CHANNEL_PREV -> R.raw.x360_page_left
             X360Sound.CHANNEL_NEXT -> R.raw.x360_page_right
+            X360Sound.KEY -> R.raw.x360_key
             else -> null
         }
 
@@ -284,8 +285,8 @@ internal fun rememberInGameGuideSound(active: Boolean): (X360Sound) -> Boolean {
     }
 }
 
-/** What the screens past the dashboard keep loaded: the Guide's sounds (it opens over them) and what its lines play. */
-private val SETTINGS_SCREEN_SOUNDS = IN_GAME_GUIDE_SOUNDS + setOf(X360Sound.EDGE, X360Sound.LAUNCH)
+/** What the screens past the dashboard keep loaded: the Guide's sounds (it opens over them), what its lines play and the keyboard's typing. */
+private val SETTINGS_SCREEN_SOUNDS = IN_GAME_GUIDE_SOUNDS + setOf(X360Sound.EDGE, X360Sound.LAUNCH, X360Sound.KEY)
 
 /** A screen taking focus as it opens is not a move: this long after it opens, none sounds. */
 private const val OPEN_QUIET_MS = 600L

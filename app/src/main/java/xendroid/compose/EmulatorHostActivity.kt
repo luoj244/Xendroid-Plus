@@ -792,6 +792,14 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
         watchFold()
         loadingName = intent?.getStringExtra(EXTRA_GAME_NAME)?.take(120)
         loadingArt.value = xendroid.compose.core.LaunchArt.fromExtra(intent?.getStringExtra(EXTRA_GAME_ART), listOf(filesDir, cacheDir))
+        // The loading screen's chips (driver, frame limit) from the saved settings, at once: the game's own come when its title is known.
+        lifecycleScope.launch {
+            val early = withContext(Dispatchers.IO) {
+                runCatching { loadingDetailsOf(null) }
+                    .onFailure { Log.w(TAG, "Reading what the game starts with (early) failed", it) }.getOrNull()
+            }
+            if (loadingDetails.value == null) loadingDetails.value = early
+        }
 
         EmuProcessLink.bindToMainProcess(this)
 
@@ -1701,14 +1709,15 @@ class EmulatorHostActivity : ComponentActivity(), SurfaceHolder.Callback {
     }.onFailure { Log.w(TAG, "System link setup failed", it) }.getOrDefault(emptyList())
 
     /** Batch 2: what the loading screen says about the launch once the title is known. */
-    private fun loadingDetailsOf(title: String): xendroid.compose.ui.ingame.LoadingDetails {
-        val own = runCatching {
+    private fun loadingDetailsOf(title: String?): xendroid.compose.ui.ingame.LoadingDetails {
+        // Until the title is known (the first seconds) the driver and the limit are the global ones; the game's own replace them after.
+        val own = if (title == null) 0 else runCatching {
             val handle = ConfigStore(applicationContext).openGameConfig(title)
             try { xendroid.compose.settings.SettingsSchema.allSettings.count { handle.getString(it.section, it.name) != null } }
             finally { handle.closeDiscard() }
         }.getOrDefault(0)
         val driver = runCatching { xendroid.compose.ui.settings.driverName(this, inGameConfig.driverPath(title)) }.getOrNull()
-        val limit = runCatching { session.fpsLimit() }.getOrNull()?.let {
+        val limit = runCatching { inGameConfig.fpsSnapshot(title).let { it.gameLimit ?: it.globalLimit } }.getOrNull()?.let {
             if (it == 0) getString(R.string.menu_unlimited) else getString(R.string.xd_boot_limit, it)
         }
         val profile = runCatching {

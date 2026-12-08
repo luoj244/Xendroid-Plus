@@ -1,5 +1,6 @@
 package xendroid.compose.ui.library
 
+import android.app.ActivityOptions
 import android.content.Context
 import android.net.Uri
 import android.util.Log
@@ -50,6 +51,7 @@ import xendroid.compose.ui.design.Xd
 import xendroid.compose.ui.design.XdBar
 import xendroid.compose.ui.design.XdButton
 import xendroid.compose.ui.design.XdButtonKind
+import xendroid.compose.ui.design.XdSkin
 import xendroid.compose.ui.design.XdIcons
 import xendroid.compose.ui.design.XdMenuItem
 import xendroid.compose.ui.design.XdNote
@@ -175,7 +177,10 @@ class GameActions internal constructor(
             if (options != null && args == null) { toast.show(context.getString(R.string.lib_launch_prepare_failed)); return@launch }
             runCatching {
                 EmuProcessLink.killStaleEmu(context)
-                context.startActivity(vm.buildLaunchIntent(game, args.orEmpty()))
+                val intent = vm.buildLaunchIntent(game, args.orEmpty())
+                // The Xbox 360 Experience fades the dashboard out and the loading page in, in place of the system's slide.
+                val move = if (XdSkin.x360) ActivityOptions.makeCustomAnimation(context, R.anim.x360_launch_in, R.anim.x360_launch_out).toBundle() else null
+                context.startActivity(intent, move)
             }.onFailure { Log.w("GameLibrary", "Starting the game failed", it) }
         }
     }

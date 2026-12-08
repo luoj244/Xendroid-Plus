@@ -102,7 +102,7 @@ the game sheet, profiles, content, controls, drivers, dialogs and the in-game me
   | Closing a panel or the keyboard, leaving the experience from the guide | The select recording |
   | Pinning / unpinning | The select / back recordings |
   | Starting a game | A recording |
-  | Typing a search | A very short soft key |
+  | Typing on the on-screen keyboard (a search, a gamertag) | The typing recording |
   | The sounds switch in the guide | A click and two short notes |
   | New games found | The achievement recording |
   | The sign-in notice | The login recording |
@@ -332,9 +332,19 @@ The rest of the app follows the experience through its design system (`XdSkin` i
   legend on the bar along its foot. The pages that open from
   the menu (a profile's saves, the question before a profile goes to the trash, the gamerpic archive, the avatar question at
   sign-in) are the same page, with the title alone where there is no picture to put in the band, and the saves are lines of the
-  same list, each game's cover at its left. Backing out of any of them (B, or the close button) goes back to the profile's menu, which
-  stays open under the page. The edit page is a list of lines (the name of each setting at the left, what sets it
+  same list, each game's cover at its left. Choosing a line plays the select sound and backing out of a page (B, the close button, Cancel) the back sound.
+  Backing out of any of them goes back to the profile's menu, which stays open under the page. The edit page is a list of lines (the name of each setting at the left, what sets it
   at the right: gamertag, gamerpic, language, region, 3D avatar).
+- **The page a game opens on** (while it starts) has the dashboard's backdrop under a dark veil (so the white words hold against
+  its light horizon) with two soft lights (a green one rising from a corner, a pale one at the other), the cover in a white frame, the name large and light, and who signs in. The four
+  stages of the start are lines of the same lists: the one going on now has the ring of the loading screens turning at its left and
+  bold white words (no fill behind it), the finished ones have a green check and the time they took, the rest are dim.
+  Under them a green bar fills a step at a time with a sheen going along it, and flat chips say what the game starts with (the
+  driver, the frame limit, the resolution; its own settings in green; they are read from the saved settings as the page opens, with the global driver and
+  limit, and the game's own replace them once its title is known; their place is kept so nothing moves). Drawn in code, with none of the console's art.
+  The page is entered smoothly: launching a game from the dashboard fades the dashboard out (falling back a little) and the page
+  in from the dark, in place of the system's slide, the window stays black while the game's process starts, and the page builds
+  up a beat at a time (the cover slides in, then the name, the stages one by one, the bar, which then fills, and the chips).
 
 The experience is turned off from the dashboard (settings channel → standard interface) or, with a
 controller, from the Start menu.
@@ -361,8 +371,8 @@ this repository.) The sounds are synthesized
 in code (`X360Synth`, rendered once into the app's cache), except those that are recordings kept
 in `res/raw` as the project owner chose: moving (which the channel names share), moving in settings,
 select (which opening, closing and pinning share), back (which unpinning shares), launch, changing
-channel left and right, signing in and news (`x360_move`, `x360_move_settings`,
-`x360_select`, `x360_back`, `x360_launch`, `x360_page_left`, `x360_page_right`, `x360_login`, `x360_notify`). A recording is
+channel left and right, signing in, news and typing on the keyboard (`x360_move`, `x360_move_settings`,
+`x360_select`, `x360_back`, `x360_launch`, `x360_page_left`, `x360_page_right`, `x360_login`, `x360_notify`, `x360_key`). A recording is
 trimmed of silence and levelled when it is loaded, to the loudness of the sound it stands in for, so
 any 16-bit WAV dropped in under that name plays on time at the right volume. A sound pack or **Edit sounds** replaces any of them like any
 other. The startup sequence is drawn in code

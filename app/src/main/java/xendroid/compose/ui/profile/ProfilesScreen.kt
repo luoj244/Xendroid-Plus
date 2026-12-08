@@ -72,6 +72,7 @@ import xendroid.compose.settings.SettingsSchema
 import xendroid.compose.ui.design.BadgeTone
 import xendroid.compose.ui.design.CHints
 import xendroid.compose.ui.design.LocalPageBody
+import xendroid.compose.ui.design.LocalSelectSound
 import xendroid.compose.ui.design.LocalSwapConfirm
 import xendroid.compose.ui.design.LocalXdToast
 import xendroid.compose.ui.design.NoteTone
@@ -105,8 +106,10 @@ import xendroid.compose.ui.profile.ProfileManagerViewModel.OpState
 import xendroid.compose.ui.profile.ProfileManagerViewModel.ProfileEntry
 import xendroid.compose.ui.settings.optionText
 import xendroid.compose.ui.x360.x360Style
+import xendroid.compose.ui.x360.LocalX360Sound
 import xendroid.compose.ui.x360.X360Custom
 import xendroid.compose.ui.x360.X360NewProfileAvatarOption
+import xendroid.compose.ui.x360.X360Sound
 import xendroid.compose.ui.x360.X360ProfileAvatarOption
 import xendroid.compose.ui.x360.message
 import xendroid.compose.ui.design.xdRound
@@ -154,6 +157,8 @@ fun ProfilesScreen(
     val context = LocalContext.current
     val toast = LocalXdToast.current
     val scope = rememberCoroutineScope()
+    // The console's select sound for a line chosen on a page (silent unless the Xbox 360 Experience's screens play it).
+    val select = LocalSelectSound.current
     val listState by vm.listState.collectAsStateWithLifecycle()
     val opState by vm.opState.collectAsStateWithLifecycle()
     val trash by vm.trash.collectAsStateWithLifecycle()
@@ -233,13 +238,13 @@ fun ProfilesScreen(
             // The lines share the page's height between them (not less than they need), so the page is full.
             val lineHeight = pageLineHeight(3 + (if (!p.isActive) 1 else 0))
             Column(Modifier.fillMaxWidth()) {
-                if (!p.isActive) XdMenuItem(stringResource(R.string.xd_pf_make_active), { menuOf = null; vm.setActive(p.xuid) }, icon = XdIcons.user,
+                if (!p.isActive) XdMenuItem(stringResource(R.string.xd_pf_make_active), { select?.invoke(); menuOf = null; vm.setActive(p.xuid) }, icon = XdIcons.user,
                     subtitle = stringResource(R.string.xd_pf_make_active_sub), detailInline = true, minHeight = lineHeight)
-                XdMenuItem(stringResource(R.string.pf_edit), { editing = Editing.Rename(p) }, icon = XdIcons.text,
+                XdMenuItem(stringResource(R.string.pf_edit), { select?.invoke(); editing = Editing.Rename(p) }, icon = XdIcons.text,
                     subtitle = stringResource(R.string.xd_pf_edit_sub), detailInline = true, minHeight = lineHeight)
-                XdMenuItem(stringResource(R.string.xd_pf_saves), { savesOf = p }, icon = XdIcons.save, enabled = games.isNotEmpty(),
+                XdMenuItem(stringResource(R.string.xd_pf_saves), { select?.invoke(); savesOf = p }, icon = XdIcons.save, enabled = games.isNotEmpty(),
                     subtitle = savesText(summaries[p.xuid]), detailInline = true, minHeight = lineHeight)
-                XdMenuItem(stringResource(R.string.pf_trash), { vm.requestDelete(p) }, icon = XdIcons.trash, minHeight = lineHeight)
+                XdMenuItem(stringResource(R.string.pf_trash), { select?.invoke(); vm.requestDelete(p) }, icon = XdIcons.trash, minHeight = lineHeight)
             }
         }
     }
@@ -253,7 +258,7 @@ fun ProfilesScreen(
                 games.forEachIndexed { i, t ->
                     // The Xbox 360 Experience: lines of its lists (the cover, the name, the size at the right), A opens the game's saves.
                     if (XdSkin.x360) XdMenuItem(
-                        links.gameName(t.titleId) ?: t.titleId, { savesOf = null; menuOf = null; links.onSaves(t.titleId) },
+                        links.gameName(t.titleId) ?: t.titleId, { select?.invoke(); savesOf = null; menuOf = null; links.onSaves(t.titleId) },
                         icon = XdIcons.save, subtitle = Formatter.formatShortFileSize(context, t.bytes), detailInline = true, minHeight = lineHeight,
                         lead = links.gameArt(t.titleId)?.let { art -> { AsyncImage(art, null, Modifier.width(30.dp).aspectRatio(0.75f), contentScale = ContentScale.Crop) } },
                     ) else XdListRow(links.gameName(t.titleId) ?: t.titleId,
@@ -623,6 +628,8 @@ private fun ProfileForm(
     var browsing by remember { mutableStateOf(false) }
     val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) avatar = uri }
     val valid = Gamertag.isValid(gamertag)
+    val select = LocalSelectSound.current
+    val sound = LocalX360Sound.current
     // The Xbox 360 Experience: the picture sits in the green band at the head, framed in white, with the name as it is typed.
     val band: (@Composable () -> Unit)? = if (XdSkin.x360) {
         {
@@ -640,12 +647,13 @@ private fun ProfileForm(
     } else null
     val pickButton: @Composable () -> Unit = {
         XdButton(stringResource(R.string.pf_pick_avatar), {
+            select?.invoke()
             pickAvatar.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }, kind = XdButtonKind.GHOST, size = XdButtonSize.SM, icon = XdIcons.image)
     }
     // The Xbox 360 gamerpic archive (xboxgamer.pics), fetched only when this is opened.
     val browseButton: @Composable () -> Unit = {
-        XdButton(stringResource(R.string.gp_browse), { browsing = true },
+        XdButton(stringResource(R.string.gp_browse), { select?.invoke(); browsing = true },
             kind = XdButtonKind.GHOST, size = XdButtonSize.SM, icon = XdIcons.globe)
     }
     // The gamertag's box (and the rule, if what is typed breaks it), and the two choosers, each on its own for the page's lines.
@@ -665,9 +673,9 @@ private fun ProfileForm(
     }
     // The page's foot bar is a slim one: its buttons are the small size.
     val footSize = if (band != null) XdButtonSize.SM else XdButtonSize.MD
-    val cancelButton: @Composable () -> Unit = { XdButton(stringResource(R.string.common_cancel), onDismiss, kind = XdButtonKind.GHOST, size = footSize) }
+    val cancelButton: @Composable () -> Unit = { XdButton(stringResource(R.string.common_cancel), { sound(X360Sound.BACK); onDismiss() }, kind = XdButtonKind.GHOST, size = footSize) }
     val saveButton: @Composable () -> Unit = {
-        XdButton(stringResource(if (initial == null) R.string.col_create else R.string.common_save), { onSubmit(gamertag, language, country, avatar, avatar3d) },
+        XdButton(stringResource(if (initial == null) R.string.col_create else R.string.common_save), { select?.invoke(); onSubmit(gamertag, language, country, avatar, avatar3d) },
             kind = XdButtonKind.PRIMARY, size = footSize, enabled = valid)
     }
     XdSheet(onDismiss = onDismiss, title = stringResource(if (initial == null) R.string.pf_create else R.string.pf_edit_title),
